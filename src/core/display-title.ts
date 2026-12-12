@@ -31,9 +31,10 @@ export function refUuids(titles: Iterable<string>): string[] {
 export function withoutRef(title: string, uuid: string): string {
   const id = uuid.toLowerCase();
   if (!title.toLowerCase().includes(`[[${id}]]`)) return title;
+  // Linear: the refs go first, then runs of whitespace collapse (a `\s*` before the ref was quadratic on long spaces).
   const out = title
-    .replace(/(^|\s*)#?\[\[([^\[\]]+)\]\]/g, (all, lead: string, inner: string) => (inner.toLowerCase() === id ? (lead ? " " : "") : all))
-    .replace(/\s{2,}/g, " ")
+    .replace(/#?\[\[([^\[\]]+)\]\]/g, (all, inner: string) => (inner.toLowerCase() === id ? " " : all))
+    .replace(/\s+/g, " ")
     .trim();
   return out ? out : title;
 }

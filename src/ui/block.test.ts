@@ -60,6 +60,9 @@ describe("message blocks", () => {
 
   it("unknown name without any saved view: says to save one", () => {
     expect(unknownViewBlock("X", [])).toContain("No saved Planner view named “X”. Save a view in Planner first.");
+    // the same name twice is listed once; a name with a comma may be a quick view with a misspelled kind
+    expect(unknownViewBlock("kanbn, Task", [{ id: "1", name: "Dup", invalid: "x" }, { id: "2", name: "Dup", invalid: "y" }]))
+      .toContain("No saved Planner view named “kanbn, Task”. Saved views: “Dup”. For a quick view, start with a kind: timeline, calendar, agenda, kanban or matrix.");
   });
 
   it("a view that cannot be shown: its name and the reason, escaped", () => {
@@ -283,7 +286,7 @@ describe("in context (N81)", () => {
   it("a view in context shows only the nodes that reference the block's page, with a chip naming the page and the count", async () => {
     const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "agenda")))], dq: scopedDq([195, 200]) });
     const el = await slot("slot__a", [":planner", "Projects"], BLOCK);
-    expect(el.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4");
+    expect(el.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4 nodes");
     const text = el.querySelector(".pl-block-view")!.textContent!;
     expect(text).toContain("Website relaunch");
     expect(text).toContain("Acme rollout");
@@ -313,16 +316,30 @@ describe("in context (N81)", () => {
     const t = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "agenda")))], dq });
     const a = await t.slot("slot__a", [":planner", "Projects"], BLOCK);
     const b = await t.slot("slot__b", [":planner", "Projects"], OTHER);
-    expect(a.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 1 of 4");
-    expect(b.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Borealis · 1 of 4");
+    expect(a.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 1 of 4 nodes");
+    expect(b.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Borealis · 1 of 4 nodes");
     expect(b.querySelector(".pl-block-view")!.textContent).toContain("Mobile app");
   });
 
   it("a page nothing links yet: the chip reads 0 of M and the block says what would show, not that the tag has no nodes", async () => {
     const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "kanban")))], dq: scopedDq([]) });
     const el = await slot("slot__a", [":planner", "Projects"], BLOCK);
-    expect(el.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 0 of 4");
+    expect(el.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 0 of 4 nodes");
     expect(el.querySelector(".pl-block-view")!.textContent).toBe("No #Project nodes link “Project Atlas” yet. Link the page from one, or write one on it.");
+  });
+
+  it("a tag with no nodes at all keeps the view's own empty state, not \"link this page\"", async () => {
+    const empty: Dq = async (q, ...inputs) => (q.includes(":find (pull ?b") || q.includes("?tag ...") ? [] : scopedDq([])(q, ...inputs));
+    const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "kanban")))], dq: empty });
+    const el = await slot("slot__a", [":planner", "Projects"], BLOCK);
+    expect(el.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 0 of 0 nodes");
+    expect(el.querySelector(".pl-block-view")!.textContent).toContain("No #Project nodes yet");
+  });
+
+  it("the header names the view in full on hover (a narrow block cuts it)", async () => {
+    const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "kanban")))], dq: scopedDq([195]) });
+    const el = await slot("slot__a", [":planner", "Projects"], BLOCK);
+    expect(el.querySelector(".pl-block-name")!.getAttribute("title")).toBe("Projects");
   });
 
   it("a block whose page is not found says so", async () => {

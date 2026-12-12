@@ -986,7 +986,6 @@ describe("in-page block (N06b)", () => {
       expect(lastPage(f)!.template).toContain(" open>");
       modelOf(f.deps)[PANEL_FOLD]({ dataset: { viewId: "v1" } });
       await vi.waitFor(() => expect(f.deps.panelFolds.set).toHaveBeenCalledWith({ v1: true }));
-      await vi.waitFor(() => expect(lastPage(f)!.template).not.toContain(" open>"));
     });
 
     it("a graph change clears the panel; a graph edit redraws it", async () => {

@@ -48,6 +48,12 @@ describe("withoutRef (N84: a block in context drops its own page from titles)", 
     expect(withoutRef(`Review #[[${U.toUpperCase()}]] sync spec`, U)).toBe("Review sync spec");
     expect(withoutRef(`[[${U}]]: kickoff`, U)).toBe(": kickoff");
   });
+  it("stays linear on a long run of spaces (no quadratic regex)", () => {
+    const t0 = performance.now();
+    expect(withoutRef(`a [[${U}]]${" ".repeat(200_000)}b`, U)).toBe("a b");
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+
   it("keeps other refs, and the title whole when nothing else is left", () => {
     const other = "6a000000-0000-4000-8000-0000000000ee";
     expect(withoutRef(`Sync [[${other}]] and [[${U}]]`, U)).toBe(`Sync [[${other}]] and`);

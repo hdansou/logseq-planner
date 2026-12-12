@@ -81,7 +81,7 @@ describe("a quick view in a page", () => {
     expect(tabs.map((t) => [t.dataset.kind, t.dataset.uuid, t.getAttribute("aria-pressed")])).toEqual([
       ["timeline", BLOCK, "false"], ["calendar", BLOCK, "false"], ["agenda", BLOCK, "false"], ["kanban", BLOCK, "true"], ["matrix", BLOCK, "false"],
     ]);
-    expect(block.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4");
+    expect(block.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4 nodes");
     const open = block.querySelector<HTMLElement>(`[data-on-click="${OPEN_QUICK}"]`)!;
     expect([open.textContent, open.dataset.uuid]).toEqual(["Open in Planner", BLOCK]);
     const view = block.querySelector(".pl-block-view")!.textContent!;

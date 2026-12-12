@@ -458,6 +458,19 @@ Playwright pointer clicks and the keyboard only.
 | S1 | Project Atlas: the quick Kanban and "Atlas tasks" (in context) | Titles without "Project Atlas"; the independent "Stable tasks" keeps it | pass | N84 | 2026-12-12 | stable 2.0.2 |
 | S2 | The quick Kanban (Backlog empty) | Columns Todo, Doing, In Review, Done, No Status; no empty Backlog | pass | N84 | 2026-12-12 | |
 
+## T. Adversarial pass (N85)
+
+Security review of the branch's code (agent, no live app) and a careless-user pass on the stable app 2.0.2, graph
+`planner-adv-e2e`, with a page titled `<img src=x onerror="window.__pwned=1"> "Quote" & Co`.
+
+| Id | Steps | Expected | Result | Build | Date | Notes |
+|---|---|---|---|---|---|---|
+| T1 | Visit the hostile page as a block page, a panel page and a card title | Shown as text; `window.__pwned` stays undefined | pass | N85 | 2026-12-12 | |
+| T2 | Focus a panel header, press Space twice | Folds, opens; focus stays on the header | pass | N85 | 2026-12-12 | Enter: nothing (Logseq's key handler cancels it in the page) |
+| T3 | 700 px window | Panel headers fit; fold marker shown | pass | N85 | 2026-12-12 | |
+| T4 | Fast navigation across 5 pages, 30 ms apart | No stale or wrong panel | pass | N84 | 2026-12-12 | agent |
+| T5 | Quick view tabs clicked 8 times in 320 ms | Consistent kind | pass | N84 | 2026-12-12 | agent |
+
 ## N. Edit dates in the Timeline (N06c)
 
 Desktop app. `planner-project`: DateTime Start / End on #Task and #Milestone. `planner-desktop-2`: Date Start / End on

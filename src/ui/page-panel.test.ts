@@ -10,7 +10,7 @@ import { createViewStore } from "../storage";
 import type { TagInfo, ViewBlock } from "../types";
 import { OPEN_VIEW, SCOPE_QUERY } from "./block";
 import {
-  createPagePanels, PAGE_BY_NAME_QUERY, PAGE_BY_UUID_QUERY, PANEL_FOLD, PANEL_KEY, PANEL_PATH, panelStyle, routePage, type PanelDeps,
+  createPagePanels, MAX_PANELS, PAGE_BY_NAME_QUERY, PAGE_BY_UUID_QUERY, PANEL_FOLD, PANEL_KEY, PANEL_PATH, panelStyle, routePage, type PanelDeps,
 } from "./page-panel";
 import { fakeStorage, fixtureDq } from "./test-fakes";
 
@@ -68,6 +68,9 @@ describe("routePage", () => {
     expect(routePage("/")).toBeNull();
     expect(routePage("/all-pages")).toBeNull();
     expect(routePage("/page/")).toBeNull();
+    expect(routePage("/page/100%25%20done")).toEqual({ name: "100% done" });
+    expect(routePage("/page/100% done")).toEqual({ name: "100% done" }); // malformed escapes: the name as written
+    expect(routePage("/page/%E0%A4%A")).toEqual({ name: "%e0%a4%a" });
   });
 });
 
@@ -81,7 +84,8 @@ describe("the panel on a page", () => {
     expect(panel.open).toBe(true);
     const summary = panel.querySelector("summary")!;
     expect(summary.querySelector(".pl-block-name")!.textContent).toBe("Client work");
-    expect(summary.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4");
+    expect(summary.querySelector(".pl-block-name")!.getAttribute("title")).toBe("Client work");
+    expect(summary.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4 nodes");
     expect(summary.getAttribute("data-on-click")).toBe(PANEL_FOLD);
     expect(summary.dataset.viewId).toBe("v-1");
     expect(summary.querySelector<HTMLElement>(`[data-on-click="${OPEN_VIEW}"]`)!.dataset.viewId).toBe("v-1");
@@ -113,15 +117,27 @@ describe("the panel on a page", () => {
     expect(last().ui.template).toBe("");
   });
 
-  it("a fold is kept per view on this device; folding again opens it", async () => {
-    const { panels, last, folds } = setup([saved("v-1", "Client work", onClients("Client work"))]);
+  it("a fold is kept per view on this device without a redraw (the details toggles itself; focus stays); the next draw uses it", async () => {
+    const { panels, last, folds, provideUI } = setup([saved("v-1", "Client work", onClients("Client work"))]);
     await panels.route("/page/Project%20Atlas");
+    const drawn = provideUI.mock.calls.length;
     await panels.fold("v-1");
     expect(folds()).toEqual({ "v-1": true });
+    expect(provideUI.mock.calls.length).toBe(drawn);
+    await panels.refresh();
     expect(last().el.querySelector<HTMLDetailsElement>("details")!.open).toBe(false);
     await panels.fold("v-1");
     expect(folds()).toEqual({});
+    await panels.refresh();
     expect(last().el.querySelector<HTMLDetailsElement>("details")!.open).toBe(true);
+  });
+
+  it("at most MAX_PANELS views on one page, then a line naming how many more", async () => {
+    const many = Array.from({ length: MAX_PANELS + 2 }, (_, i) => saved(`v-${i}`, `View ${i}`, onClients(`View ${i}`)));
+    const { panels, last } = setup(many);
+    await panels.route("/page/Project%20Atlas");
+    expect(last().el.querySelectorAll("[data-planner-panel]").length).toBe(MAX_PANELS);
+    expect(last().el.querySelector("[data-planner-panels-more]")!.textContent).toBe("2 more saved views show on this page's tags. Open them from Planner's Saved views.");
   });
 
   it("refresh redraws the page shown now (a graph change)", async () => {

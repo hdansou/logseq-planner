@@ -18,6 +18,9 @@ import { localTime, localToday } from "./workspace";
 export const PANEL_KEY = "planner-page-panel";
 /** The page's top grid in the main area (title row, then `.ls-page-blocks`): the panel is appended to it. */
 export const PANEL_PATH = "#main-content-container .page > div.relative.grid";
+/** Panels on one page at most; the rest are named in one line (a graph with many views on one tag stays cheap). */
+export const MAX_PANELS = 5;
+
 /** Model handler: fold or open a panel; the summary carries the saved view id (`data-view-id`). */
 export const PANEL_FOLD = "plannerPanelFold";
 
@@ -30,7 +33,12 @@ export const panelStyle = (): string =>
 export function routePage(path: string): { name: string } | { uuid: string } | null {
   const m = /^\/page\/([^?#]+)/.exec(path);
   if (!m) return null;
-  const id = decodeURIComponent(m[1]);
+  let id = m[1];
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // a malformed escape ("100% done" unencoded): the name as written
+  }
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? { uuid: id.toLowerCase() } : { name: id.toLowerCase() };
 }
 
@@ -67,7 +75,7 @@ export interface PagePanels {
   route(path: string): Promise<void>;
   /** The graph changed: draws the current page's panels again. */
   refresh(): Promise<void>;
-  /** The fold handler: folds or opens that view's panel (kept), then redraws. */
+  /** The fold handler: keeps that view's panel folded or open; the details toggled itself, the next draw follows. */
   fold(viewId: string): Promise<void>;
   /** Another graph: forgets the route and clears the panel. */
   reset(): void;
@@ -75,9 +83,9 @@ export interface PagePanels {
 
 /** One panel: a `details` (open unless folded) whose summary names the view and carries the chip and Open in Planner. */
 function panelHtml(saved: SavedView, viewHtml: string, doc: Document, page: string, counts: { shown: number; total: number } | null, open: boolean, tags: string): string {
-  const chip = counts ? `<span class="pl-block-scope" data-planner-scope>Only ${esc(page)} · ${counts.shown} of ${counts.total}</span>` : "";
+  const chip = counts ? `<span class="pl-block-scope" data-planner-scope>Only ${esc(page)} · ${counts.shown} of ${counts.total} nodes</span>` : "";
   return `<details class="${BLOCK_CLASS} planner-panel" data-planner-block data-planner-panel="${esc(saved.id)}" data-view-kind="${saved.config.kind}"${open ? " open" : ""}>`
-    + `<summary class="pl-block-head" data-on-click="${PANEL_FOLD}" data-view-id="${esc(saved.id)}"><b class="pl-block-name">${esc(saved.name)}</b>`
+    + `<summary class="pl-block-head" data-on-click="${PANEL_FOLD}" data-view-id="${esc(saved.id)}"><b class="pl-block-name" title="${esc(saved.name)}">${esc(saved.name)}</b>`
     + `<span class="pl-block-tags">${esc(tags)}</span>${chip}`
     + `<button type="button" class="pl-btn" data-on-click="${OPEN_VIEW}" data-view-id="${esc(saved.id)}">Open in Planner</button></summary>`
     + `<div class="pl-block-view">${readOnly(viewHtml, doc)}</div></details>`;
@@ -106,7 +114,7 @@ export function createPagePanels(deps: PanelDeps): PagePanels {
       const all = await readViewData(deps.dq, config, tags, deps.zone);
       const data = scopeData(all, ids, page.uuid === undefined ? undefined : String(page.uuid));
       const counts = { shown: data.nodes.length, total: all.nodes.length };
-      const html = data.nodes.length ? renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now).view : emptyInContext(view, page.title);
+      const html = data.nodes.length || !all.nodes.length ? renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now).view : emptyInContext(view, page.title);
       return panelHtml(saved, html, deps.doc, page.title, counts, open, tagsTitle(view.tags));
     } catch (e) {
       return panelHtml(saved, `<p class="pl-block-message" data-planner-message>“${esc(saved.name)}” cannot be shown: ${esc(errorText(e))}</p>`, deps.doc, page.title, null, open, "");
@@ -121,12 +129,15 @@ export function createPagePanels(deps: PanelDeps): PagePanels {
       const pageTags = new Set((page.tags ?? []).map((t) => t.ident).filter(Boolean));
       if (!pageTags.size) return clear();
       deps.views.invalidate();
-      const views = (await deps.views.list()).filter((v): v is SavedView => "config" in v && (v.config.showOn ?? []).some((i) => pageTags.has(i)));
-      if (!views.length) return clear();
+      const matching = (await deps.views.list()).filter((v): v is SavedView => "config" in v && (v.config.showOn ?? []).some((i) => pageTags.has(i)));
+      if (!matching.length) return clear();
+      const views = matching.slice(0, MAX_PANELS);
+      const rest = matching.length - views.length;
+      const more = rest ? `<div class="${BLOCK_CLASS}"><p class="pl-block-message" data-planner-panels-more>${rest} more saved view${rest === 1 ? " shows" : "s show"} on this page's tags. Open them from Planner's Saved views.</p></div>` : "";
       const [weekStart, tags, ids] = await Promise.all([deps.weekStart(), loadTagInfos(deps.dq), scopeIds(deps.dq, page.id)]);
       const now: Now = { today: (deps.today ?? localToday)(), time: (deps.time ?? localTime)(), weekStart };
       const html = (await Promise.all(views.map((v) => panelOf(v, tags, page, ids, now)))).join("");
-      if (current === path) show(`<div class="planner-panels">${html}</div>`);
+      if (current === path) show(`<div class="planner-panels">${html}${more}</div>`);
     } catch (e) {
       console.error("Planner page panel:", e);
     }
@@ -136,7 +147,7 @@ export function createPagePanels(deps: PanelDeps): PagePanels {
 
   return {
     route(path) {
-      current = routePage(path) ? path : null;
+      current = routePage(path) ? path : null; // routePage never throws (a malformed escape keeps the raw name)
       if (!current) {
         show("");
         return chain;
@@ -149,7 +160,8 @@ export function createPagePanels(deps: PanelDeps): PagePanels {
       if (folds[viewId]) delete folds[viewId];
       else folds[viewId] = true;
       deps.folds.set(folds);
-      return queue(current);
+      // No redraw: the click already toggled the details, and a redraw would drop the keyboard focus (Space on the header).
+      return Promise.resolve();
     },
     reset() {
       current = null;

@@ -10,7 +10,7 @@
 .planner-block *, .planner-block *::before, .planner-block *::after { box-sizing: border-box; }
 
 /* Header: name, tags, Open in Planner. Outside the scrolling view; name and tags truncate, the button never shrinks. */
-.planner-block .pl-block-head { display: flex; align-items: center; gap: 4px 12px; min-width: 0; padding: 10px 0 8px; }
+.planner-block .pl-block-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; padding: 10px 0 8px; }
 .planner-block .pl-block-name { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; color: var(--pl-label); }
 .planner-block .pl-block-tags { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--pl-label-2); }
 /* POC page scope: the page the block is cut to, and how many nodes are left (tint-soft = a selection, design.md). */
@@ -26,6 +26,9 @@
 .planner-block.planner-panel { margin: 0; }
 .planner-block.planner-panel > summary { cursor: pointer; list-style: none; }
 .planner-block.planner-panel > summary::-webkit-details-marker { display: none; }
+/* The fold marker (the summary is a flex row, so the native one is gone): down when open, right when folded. */
+.planner-block.planner-panel > summary::before { content: ""; flex-shrink: 0; width: 6px; height: 6px; margin: 0 2px 0 4px; border-right: 1.5px solid var(--pl-label-3); border-bottom: 1.5px solid var(--pl-label-3); transform: rotate(45deg); transition: transform .15s; }
+.planner-block.planner-panel:not([open]) > summary::before { transform: rotate(-45deg); }
 .planner-block.planner-panel:not([open]) { padding-bottom: 0; }
 .planner-panels { display: grid; gap: 12px; }
 

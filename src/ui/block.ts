@@ -121,8 +121,10 @@ export const messageBlock = (html: string): string => root(" data-planner-messag
 
 /** No saved view by that name: the message names the views that exist, or says to save one. */
 export function unknownViewBlock(name: string, views: readonly ListedView[]): string {
-  const names = views.map((v) => quoted(v.name)).join(", ");
-  return messageBlock(`No saved Planner view named ${quoted(name)}. ${names ? `Saved views: ${names}.` : "Save a view in Planner first."}`);
+  const names = [...new Set(views.map((v) => v.name))].map(quoted).join(", ");
+  // "kanbn, Task": a quick view whose kind is misspelled reads as a view name with a comma.
+  const kinds = name.includes(",") ? " For a quick view, start with a kind: timeline, calendar, agenda, kanban or matrix." : "";
+  return messageBlock(`No saved Planner view named ${quoted(name)}. ${names ? `Saved views: ${names}.` : "Save a view in Planner first."}${kinds}`);
 }
 
 /** A saved view that cannot be shown: its config does not parse, a tag or property is gone, or loading failed. */
@@ -170,13 +172,13 @@ export function readOnly(html: string, doc: Document): string {
 
 /** A saved view's block: the header (name, tags, Open in Planner) and the read-only view. */
 export function viewBlock(saved: SavedView, view: ViewTags, viewHtml: string, doc: Document, scope?: { title: string; shown: number; total: number }, quick?: { uuid: string }): string {
-  const chip = scope ? `<span class="pl-block-scope" data-planner-scope>Only ${esc(scope.title)} · ${scope.shown} of ${scope.total}</span>` : "";
+  const chip = scope ? `<span class="pl-block-scope" data-planner-scope>Only ${esc(scope.title)} · ${scope.shown} of ${scope.total} nodes</span>` : "";
   const head = quick
     // N82: a quick view is named by its tags; its kind tabs and Open in Planner carry the block's uuid.
-    ? `<div class="pl-block-head"><b class="pl-block-name">${esc(tagsTitle(view.tags))}</b>`
+    ? `<div class="pl-block-head"><b class="pl-block-name" title="${esc(tagsTitle(view.tags))}">${esc(tagsTitle(view.tags))}</b>`
       + `<span class="pl-seg pl-block-kinds" role="group" aria-label="View">${VIEW_KINDS.map((k) => `<button type="button" class="pl-seg-btn" data-on-click="${QUICK_KIND}" data-uuid="${esc(quick.uuid)}" data-kind="${k}" aria-pressed="${k === saved.config.kind}">${KIND_TITLES[k]}</button>`).join("")}</span>`
       + `${chip}<button type="button" class="pl-btn" data-on-click="${OPEN_QUICK}" data-uuid="${esc(quick.uuid)}">Open in Planner</button></div>`
-    : `<div class="pl-block-head"><b class="pl-block-name">${esc(saved.name)}</b><span class="pl-block-tags">${esc(tagsTitle(view.tags))}</span>${chip}`
+    : `<div class="pl-block-head"><b class="pl-block-name" title="${esc(saved.name)}">${esc(saved.name)}</b><span class="pl-block-tags">${esc(tagsTitle(view.tags))}</span>${chip}`
       + `<button type="button" class="pl-btn" data-on-click="${OPEN_VIEW}" data-view-id="${esc(saved.id)}">Open in Planner</button></div>`;
   return root(` data-view-kind="${saved.config.kind}"`, head + `<div class="pl-block-view">${readOnly(viewHtml, doc)}</div>`);
 }
@@ -281,7 +283,8 @@ export function createBlocks(deps: BlockDeps): Blocks {
         scope = { title: page.title, shown: data.nodes.length, total: loaded.data.nodes.length };
       }
       // N81: in context with nothing about this page, the view's own empty state ("No #Task nodes yet") would be wrong.
-      if (scope && !data.nodes.length) {
+      // A tag with no nodes at all keeps the view's own empty state ("No #Task nodes yet").
+      if (scope && !data.nodes.length && loaded.data.nodes.length) {
         return viewBlock(saved, view, emptyInContext(view, scope.title), deps.doc, scope, quick ? slot : undefined);
       }
       const area = renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now);
