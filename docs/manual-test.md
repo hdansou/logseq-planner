@@ -398,8 +398,26 @@ that saved view is #Milestone + #Task, Timeline, nested). M9 also in the web app
 | M6 | Click **Open in Planner** (also once with Planner docked in the sidebar) | Planner opens in the workspace on that saved view (Saved views shows its name) | partial | 4f288e8 | 2026-10-03 | Open in Planner showed the workspace with the saved view selected (#Milestone + #Task, Timeline); not tried while docked in the sidebar |
 | M7 | Switch Logseq between light and dark with a block on screen | The block follows the theme: surface, text, lines and status colours, in both modes | partial | 4f288e8 | 2026-10-03 | Inkwell light and dark: the block's text and surfaces follow (light: text rgb(30,30,32) on white cards; screenshots); Logseq's default themes not looked at |
 | M8 | Put two blocks on one page (the same view twice, or two views) | Both draw; both redraw after an edit | pass | 4f288e8 | 2026-10-03 | three blocks on one page (Timeline view, unknown name, Kanban view) render independently |
-| M9 | In a block, type `/Planner view`, Enter, then the name of a saved view | `{{renderer :planner, }}` is inserted (the caret lands after `}}`); with the name typed, the view shows | not run |  |  |  |
+| M9 | In a block, type `/Planner view`, Enter, then the name of a saved view | `{{renderer :planner, }}` is inserted (the caret lands after `}}`); with the name typed, the view shows | pass | b358561+ | 2026-12-12 | nightly (4b57ff4), `planner-n81-e2e`, typed with the keyboard: the slash menu listed "Planner view" under Plugins, Enter inserted `{{renderer :planner, }}`, two Left arrows and the name drew the view (N81 pass, P2) |
 | M10 | With a block on screen, look at the rest of the page, the sidebar and the header | Nothing outside the block changed (fonts, buttons, lists, colours) | not run |  |  |  |
+
+## P. In context or independent (N81)
+
+Desktop app, nightly Logseq-DB (4b57ff4), throwaway graph `planner-n81-e2e`: pages Project Atlas (one #Task written on it),
+Project Borealis, Project Empty, Work (7 #Task blocks: 4 link Atlas, 2 link Borealis, 1 links nothing). Every step through
+the UI with Playwright pointer clicks and the keyboard (no DOM `.click()`, no API writes after the seed); no drag involved.
+
+| Id | Steps | Expected | Result | Build | Date | Notes |
+|---|---|---|---|---|---|---|
+| P1 | Planner: Tag #Task, Kanban, In a page → In context, Saved views → name "Atlas tasks" → Save | The menu reads Independent first, In context after; the saved config holds `"context": "page"` | pass | b358561+ | 2026-12-12 | the stored JSON on "Plugin views: Planner" ends with `"context": "page"` |
+| P2 | Search → Project Atlas; `/Planner view`, the name | "Only Project Atlas · 5 of 8": the 4 linked tasks and the one on the page; nothing from Borealis or Work's unlinked task | pass | b358561+ | 2026-12-12 | |
+| P3 | Click a card in the block; Back | The task opens; Back returns to the page with the block | pass | b358561+ | 2026-12-12 | the first try ended on Logseq's "Something went wrong" screen after Back; not seen again in two more runs on fresh instances; console errors were the journals-calendar plugin's (`_getCurrentRepoRangeJournals`) |
+| P4 | Open in Planner; Agenda tab; Saved views → Update; close | Planner on "Atlas tasks" with In context; the kind switch keeps it; the block becomes a scoped Agenda (5 of 8) | pass | b358561+ | 2026-12-12 | Done tasks hidden by the Agenda's Show done, as in Planner |
+| P5 | Work page: type ` [[Project Atl`, Enter on the suggestion, Escape; back to Project Atlas | 6 of 8, "Unrelated chore" shown | pass | b358561+ | 2026-12-12 | |
+| P6 | Project Borealis and Project Empty: insert the same block | Borealis 2 of 8 with its two tasks; Empty 0 of 8 and "No #Task nodes link “Project Empty” yet. Link the page from one, or write one on it." | pass | b358561+ | 2026-12-12 | first run showed the view's own "No #Task nodes yet. Tag a page or block…", wrong in context: fixed with a test, seen again after the rebuild |
+| P7 | `t t` with the block on screen | The block and its chip follow light and dark | pass | b358561+ | 2026-12-12 | Logseq's default theme; chip tint-soft on both |
+| P8 | Open in Planner → In a page → Independent → Update; look at Atlas and Empty; set In context again | No chip, every task on both pages; In context again: chips back | pass | b358561+ | 2026-12-12 | |
+| P9 | The same on the stable Logseq.app (b09316a) | As P1–P8 | not run | | | |
 
 ## N. Edit dates in the Timeline (N06c)
 

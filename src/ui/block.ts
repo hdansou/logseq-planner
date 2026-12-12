@@ -224,6 +224,11 @@ export function createBlocks(deps: BlockDeps): Blocks {
         data = scopeData(loaded.data, page.ids);
         scope = { title: page.title, shown: data.nodes.length, total: loaded.data.nodes.length };
       }
+      // N81: in context with nothing about this page, the view's own empty state ("No #Task nodes yet") would be wrong.
+      if (scope && !data.nodes.length) {
+        const empty = `<p class="pl-block-message" data-planner-message>No ${esc(tagsTitle(view.tags))} nodes link “${esc(scope.title)}” yet. Link the page from one, or write one on it.</p>`;
+        return viewBlock(saved, view, empty, deps.doc, scope);
+      }
       const area = renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now);
       return viewBlock(saved, view, area.view, deps.doc, scope);
     } catch (e) {

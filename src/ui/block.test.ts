@@ -301,6 +301,13 @@ describe("in context (N81)", () => {
     expect(b.querySelector(".pl-block-view")!.textContent).toContain("Mobile app");
   });
 
+  it("a page nothing links yet: the chip reads 0 of M and the block says what would show, not that the tag has no nodes", async () => {
+    const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "kanban")))], dq: scopedDq([]) });
+    const el = await slot("slot__a", [":planner", "Projects"], BLOCK);
+    expect(el.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 0 of 4");
+    expect(el.querySelector(".pl-block-view")!.textContent).toBe("No #Project nodes link “Project Atlas” yet. Link the page from one, or write one on it.");
+  });
+
   it("a block whose page is not found says so", async () => {
     const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"))))], dq: scopedDq([]) });
     const el = await slot("slot__a", [":planner", "Projects"], "6a000000-0000-4000-8000-0000000000bb");
