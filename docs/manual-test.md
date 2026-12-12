@@ -470,6 +470,10 @@ Security review of the branch's code (agent, no live app) and a careless-user pa
 | T3 | 700 px window | Panel headers fit; fold marker shown | pass | N85 | 2026-12-12 | |
 | T4 | Fast navigation across 5 pages, 30 ms apart | No stale or wrong panel | pass | N84 | 2026-12-12 | agent |
 | T5 | Quick view tabs clicked 8 times in 320 ms | Consistent kind | pass | N84 | 2026-12-12 | agent |
+| T6 | Project Atlas holds a block of "Dup view", which also shows on its tag | The block only; no "Dup view" panel | pass | N86 | 2026-12-12 | |
+| T7 | Titles "About: [[Project Atlas]]?", "Sync [[Project Atlas]] with [[Project Borealis]]" in context | Kept whole | pass | N86 | 2026-12-12 | "Launch post outline [[Project Atlas]]" still loses it |
+| T8 | Save current view as "dup VIEW" (a "Dup view" exists) | Refused: "A saved view named “Dup view” already exists…" | pass | N86 | 2026-12-12 | |
+| T9 | From a view on #Client Project pages, Save current view "Variant N86" | Saved on no pages; no new panel | pass | N86 | 2026-12-12 | |
 
 ## N. Edit dates in the Timeline (N06c)
 

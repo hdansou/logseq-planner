@@ -165,6 +165,9 @@ export function createViewStore(deps: StorageDeps) {
       const title = sanitizeViewName(name);
       if (!title) throw new Error("A saved view needs a name");
       const views = await load();
+      // N86: one view per name, any case: a page block finds its view by name.
+      const same = views.find((v) => v.name.toLowerCase() === title.toLowerCase());
+      if (same) throw new Error(`A saved view named “${same.name}” already exists. Pick another name, or open it and use Update.`);
       const entry: SavedView = { id: `pending-${++pending}`, name: title, config };
       views.push(entry); // cache first
       try {

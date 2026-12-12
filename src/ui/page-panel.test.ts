@@ -10,7 +10,7 @@ import { createViewStore } from "../storage";
 import type { TagInfo, ViewBlock } from "../types";
 import { OPEN_VIEW, SCOPE_QUERY } from "./block";
 import {
-  createPagePanels, MAX_PANELS, PAGE_BY_NAME_QUERY, PAGE_BY_UUID_QUERY, PANEL_FOLD, PANEL_KEY, PANEL_PATH, panelStyle, routePage, type PanelDeps,
+  createPagePanels, MAX_PANELS, PAGE_BY_NAME_QUERY, PAGE_MACROS_QUERY, PAGE_BY_UUID_QUERY, PANEL_FOLD, PANEL_KEY, PANEL_PATH, panelStyle, routePage, type PanelDeps,
 } from "./page-panel";
 import { fakeStorage, fixtureDq } from "./test-fakes";
 
@@ -33,6 +33,7 @@ function graphDq(): Dq {
     if (q === PAGE_BY_NAME_QUERY) return (inputs[0] as string[]).flatMap((n) => (pages[n] ? [[pages[n]]] : []));
     if (q === PAGE_BY_UUID_QUERY) return inputs[0] === `#uuid "${PAGE_UUID}"` ? [[pages["project atlas"]]] : [];
     if (q === SCOPE_QUERY) return inputs[0] === 900 ? [[900], [195], [200]] : [[inputs[0]]];
+    if (q === PAGE_MACROS_QUERY) return [];
     return fixtureDq()(q, ...inputs);
   };
 }
@@ -138,6 +139,15 @@ describe("the panel on a page", () => {
     await panels.route("/page/Project%20Atlas");
     expect(last().el.querySelectorAll("[data-planner-panel]").length).toBe(MAX_PANELS);
     expect(last().el.querySelector("[data-planner-panels-more]")!.textContent).toBe("2 more saved views show on this page's tags. Open them from Planner's Saved views.");
+  });
+
+  it("a view the page already shows in a block gets no panel (N86)", async () => {
+    const { panels, last, deps } = setup([saved("v-1", "Client work", onClients("Client work")), saved("v-2", "Client board", onClients("Client board", "kanban"))]);
+    const dq = graphDq();
+    (deps.dq as ReturnType<typeof vi.fn>).mockImplementation((async (q: string, ...inputs: unknown[]) =>
+      q === PAGE_MACROS_QUERY ? (inputs[0] === 900 ? [["{{renderer :planner, client WORK}}"], ["Notes {{renderer :planner, kanban, Task}} and more"]] : []) : dq(q, ...inputs)) as never);
+    await panels.route("/page/Project%20Atlas");
+    expect([...last().el.querySelectorAll<HTMLElement>("[data-planner-panel]")].map((d) => d.dataset.plannerPanel)).toEqual(["v-2"]);
   });
 
   it("refresh redraws the page shown now (a graph change)", async () => {

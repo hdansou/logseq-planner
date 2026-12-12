@@ -1732,7 +1732,10 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
   const save = () => {
     const name = root.querySelector<HTMLInputElement>("[data-field=view-name]")!.value;
     return run(() => viewsWrite(async () => {
-      s.viewId = (await deps.views.create(name, s.config!)).id;
+      // N86: a new view shows on no pages until its own tags are ticked (variants would stack panels on every page).
+      const { showOn: _, ...config } = s.config!;
+      s.viewId = (await deps.views.create(name, config as ViewConfig)).id;
+      s.config = config as ViewConfig;
       s.popover = null;
     }), () => trigger("views"));
   };

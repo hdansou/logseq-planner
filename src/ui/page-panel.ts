@@ -8,7 +8,7 @@ import type { ZoneOffset } from "../core/normalize";
 import { validateViewConfig, withKnownTags } from "../core/view-config";
 import type { SavedView, ViewStore } from "../storage";
 import type { TagInfo } from "../types";
-import { emptyInContext, OPEN_VIEW, readOnly, scopeData, scopeIds } from "./block";
+import { emptyInContext, findView, macroViewName, OPEN_VIEW, readOnly, scopeData, scopeIds } from "./block";
 import { BLOCK_CLASS } from "./block-style";
 import { errorText, esc } from "./html";
 import { blockSession, readViewData, renderViewArea, type Now } from "./view-area";
@@ -51,6 +51,25 @@ export const PAGE_BY_NAME_QUERY = `[:find ${PAGE_PULL}
 export const PAGE_BY_UUID_QUERY = `[:find ${PAGE_PULL}
           :in $ ?u
           :where [?p :block/uuid ?u] [?p :block/name]]`;
+
+/** N86: the titles of the blocks on a page holding a Planner macro (page id as a number input). */
+export const PAGE_MACROS_QUERY = `[:find ?t
+          :in $ ?p
+          :where [?b :block/page ?p] [?b :block/title ?t] [(clojure.string/includes? ?t "{{renderer :planner")]]`;
+
+/** Every `{{renderer :planner, …}}` macro's arguments in a block title (`[":planner", …]`, as the host splits them). */
+export function plannerMacros(title: string): string[][] {
+  const out: string[][] = [];
+  let from = 0;
+  for (;;) {
+    const open = title.indexOf("{{renderer :planner", from);
+    if (open < 0) return out;
+    const close = title.indexOf("}}", open);
+    if (close < 0) return out;
+    out.push(title.slice(open + "{{renderer ".length, close).split(",").map((a) => a.trim()));
+    from = close + 2;
+  }
+}
 
 interface PageRow { id: number; uuid?: string; title: string; tags?: { ident?: string }[] }
 
@@ -131,8 +150,17 @@ export function createPagePanels(deps: PanelDeps): PagePanels {
       deps.views.invalidate();
       const matching = (await deps.views.list()).filter((v): v is SavedView => "config" in v && (v.config.showOn ?? []).some((i) => pageTags.has(i)));
       if (!matching.length) return clear();
-      const views = matching.slice(0, MAX_PANELS);
-      const rest = matching.length - views.length;
+      // N86: a view the page already shows in a block (by name, as the block finds it) gets no panel.
+      const macros = ((await deps.dq(PAGE_MACROS_QUERY, page.id)) as [string][]).flatMap(([t]) => plannerMacros(t));
+      const listed = await deps.views.list();
+      const inBlocks = new Set(macros.flatMap((args) => {
+        const name = macroViewName(args);
+        const v = name ? findView(listed, name) : null;
+        return v ? [v.id] : [];
+      }));
+      const views = matching.filter((v) => !inBlocks.has(v.id)).slice(0, MAX_PANELS);
+      if (!views.length) return clear();
+      const rest = matching.filter((v) => !inBlocks.has(v.id)).length - views.length;
       const more = rest ? `<div class="${BLOCK_CLASS}"><p class="pl-block-message" data-planner-panels-more>${rest} more saved view${rest === 1 ? " shows" : "s show"} on this page's tags. Open them from Planner's Saved views.</p></div>` : "";
       const [weekStart, tags, ids] = await Promise.all([deps.weekStart(), loadTagInfos(deps.dq), scopeIds(deps.dq, page.id)]);
       const now: Now = { today: (deps.today ?? localToday)(), time: (deps.time ?? localTime)(), weekStart };

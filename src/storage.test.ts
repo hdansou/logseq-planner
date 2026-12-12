@@ -365,6 +365,16 @@ describe("create", () => {
     await expect(createViewStore(deps).create("Roadmap", timeline)).rejects.toThrow("appendBlock returned no block");
   });
 
+  it("refuses a name another view has, ignoring case, before touching the graph (N86)", async () => {
+    const { deps, log } = fakeGraph();
+    const store = createViewStore(deps);
+    await store.create("Roadmap", timeline);
+    const before = log.length;
+    await expect(store.create(" roadMAP ", timeline)).rejects.toThrow("A saved view named “Roadmap” already exists. Pick another name, or open it and use Update.");
+    expect(log.length).toBe(before);
+    expect((await store.list()).length).toBe(1);
+  });
+
   it("rejects an empty name before touching the graph", async () => {
     const { deps, log } = fakeGraph();
     await expect(createViewStore(deps).create("  ", timeline)).rejects.toThrow(/name/i);

@@ -99,3 +99,24 @@ describe("Show on pages of (N83)", () => {
     expect("showOn" in ws.config()!).toBe(false);
   });
 });
+
+describe("Save current view starts on no pages (N86)", () => {
+  it("a view saved from one that shows on #Project pages shows on none; the open view is the saved one", async () => {
+    const project = tags.find((t) => t.title === "Project")!;
+    await click("[data-control=show-on]");
+    const box = $<HTMLInputElement>(`[data-popover=show-on] input[data-show-on="${project.ident}"]`)!;
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    await ws.idle();
+    expect(ws.config()!.showOn).toEqual([project.ident]);
+    await click("[data-control=saved-views]");
+    $<HTMLInputElement>("[data-field=view-name]")!.value = "Variant";
+    await click("[data-action=save-view]");
+    const [saved] = await views.list();
+    expect(saved.name).toBe("Variant");
+    expect("config" in saved && "showOn" in saved.config).toBe(false);
+    expect("showOn" in ws.config()!).toBe(false);
+    expect(text("[data-control=show-on]")).toBe("None▾");
+  });
+});
+

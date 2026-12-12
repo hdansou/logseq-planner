@@ -24,17 +24,34 @@ export function refUuids(titles: Iterable<string>): string[] {
   return [...out];
 }
 
+/** What a removed ref leaves next to it and goes with it ("Launch – [[Atlas]]", "[[Atlas]]: kickoff"). */
+const SEPARATOR = /[\s:,;–—-]/;
+
 /**
- * N84: `title` without its refs to the node `uuid` (`[[uuid]]` or `#[[uuid]]`, any case) and the extra spaces they
- * leave. A block in context drops its own page this way: every card there links it. Unchanged when nothing else is left.
+ * N84 / N86: `title` without a ref to the node `uuid` (`[[uuid]]` or `#[[uuid]]`, any case) at its start or its end,
+ * with the separators that leave; a ref inside the sentence stays ("About: [[Atlas]]?"), so the title keeps its meaning.
+ * A block in context drops its own page this way: every card there links it. Unchanged when nothing else is left.
+ * Scans by hand, linear in the title's length.
  */
 export function withoutRef(title: string, uuid: string): string {
-  const id = uuid.toLowerCase();
-  if (!title.toLowerCase().includes(`[[${id}]]`)) return title;
-  // Linear: the refs go first, then runs of whitespace collapse (a `\s*` before the ref was quadratic on long spaces).
-  const out = title
-    .replace(/#?\[\[([^\[\]]+)\]\]/g, (all, inner: string) => (inner.toLowerCase() === id ? " " : all))
-    .replace(/\s+/g, " ")
-    .trim();
-  return out ? out : title;
+  const ref = `[[${uuid.toLowerCase()}]]`;
+  const at = (i: number) => title.slice(i, i + ref.length).toLowerCase() === ref;
+  let start = 0;
+  let end = title.length;
+  let i = start;
+  while (i < end && /\s/.test(title[i])) i++;
+  if (title[i] === "#") i++;
+  if (at(i)) {
+    start = i + ref.length;
+    while (start < end && SEPARATOR.test(title[start])) start++;
+  }
+  let j = end;
+  while (j > start && /\s/.test(title[j - 1])) j--;
+  if (j - ref.length >= start && at(j - ref.length)) {
+    end = j - ref.length;
+    if (end > start && title[end - 1] === "#") end--;
+    while (end > start && SEPARATOR.test(title[end - 1])) end--;
+  }
+  const out = title.slice(start, end);
+  return out && (start > 0 || end < title.length) && out.trim() ? out.trim() : title;
 }

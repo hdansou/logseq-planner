@@ -41,23 +41,28 @@ describe("refUuids (titles of linked nodes outside the loaded set)", () => {
   });
 });
 
-describe("withoutRef (N84: a block in context drops its own page from titles)", () => {
+describe("withoutRef (N84, N86: a block in context drops its own page from the start or end of titles)", () => {
   const U = "6a000000-0000-4000-8000-0000000000dd";
-  it("drops the ref, a tag ref to it too, and the spaces it leaves; any case", () => {
+  const other = "6a000000-0000-4000-8000-0000000000ee";
+  it("drops the ref (a tag ref too, any case) at the end or the start, with the separators it leaves", () => {
     expect(withoutRef(`Launch post outline [[${U}]]`, U)).toBe("Launch post outline");
-    expect(withoutRef(`Review #[[${U.toUpperCase()}]] sync spec`, U)).toBe("Review sync spec");
-    expect(withoutRef(`[[${U}]]: kickoff`, U)).toBe(": kickoff");
+    expect(withoutRef(`Launch post outline #[[${U.toUpperCase()}]]`, U)).toBe("Launch post outline");
+    expect(withoutRef(`Launch – [[${U}]]`, U)).toBe("Launch");
+    expect(withoutRef(`[[${U}]]: kickoff`, U)).toBe("kickoff");
+    expect(withoutRef(`#[[${U}]] kickoff [[${U}]]`, U)).toBe("kickoff");
   });
-  it("stays linear on a long run of spaces (no quadratic regex)", () => {
-    const t0 = performance.now();
-    expect(withoutRef(`a [[${U}]]${" ".repeat(200_000)}b`, U)).toBe("a b");
-    expect(performance.now() - t0).toBeLessThan(200);
-  });
-
-  it("keeps other refs, and the title whole when nothing else is left", () => {
-    const other = "6a000000-0000-4000-8000-0000000000ee";
-    expect(withoutRef(`Sync [[${other}]] and [[${U}]]`, U)).toBe(`Sync [[${other}]] and`);
+  it("keeps a ref inside the sentence, other refs, and the whole title when nothing else is left", () => {
+    expect(withoutRef(`About: [[${U}]]?`, U)).toBe(`About: [[${U}]]?`);
+    expect(withoutRef(`Sync [[${U}]] with [[${other}]]`, U)).toBe(`Sync [[${U}]] with [[${other}]]`);
+    expect(withoutRef(`Sync [[${other}]]`, U)).toBe(`Sync [[${other}]]`);
     expect(withoutRef(`[[${U}]]`, U)).toBe(`[[${U}]]`);
     expect(withoutRef(` #[[${U}]] `, U)).toBe(` #[[${U}]] `);
+  });
+  it("stays linear on a long run of spaces", () => {
+    const t0 = performance.now();
+    expect(withoutRef(`a${" ".repeat(200_000)}[[${U}]]`, U)).toBe("a");
+    expect(withoutRef(`[[${U}]]${" ".repeat(200_000)}b`, U)).toBe("b");
+    expect(withoutRef(`a [[${U}]]${" ".repeat(200_000)}b`, U)).toBe(`a [[${U}]]${" ".repeat(200_000)}b`);
+    expect(performance.now() - t0).toBeLessThan(200);
   });
 });

@@ -75,7 +75,8 @@ view as Planner draws it, anchored on today. Click an item to open its node.
 **Independent** (the default) shows the whole view everywhere. **In context** shows only what is about the page the
 block is on: nodes that link the page (an inline link, a tag or a node property), blocks written on it, and the page
 itself when it is a node of the view, with their tasks. The header then reads "Only Project Atlas · 5 of 8", and the
-titles leave out the page's own link ("Launch post outline", not "Launch post outline Project Atlas"). Save one
+titles leave out the page's own link at their start or end ("Launch post outline", not "Launch post outline Project
+Atlas"); a link inside a sentence stays. Save one
 view in context, for example a #Task Kanban, and put it on every project page: each page shows its own tasks. In
 Planner itself the setting changes nothing.
 
@@ -89,7 +90,9 @@ you can change it and save it as a view.
 **On every page of a tag.** In Planner's settings bar, **Show on pages of** lists your tags. Tick #Project and save
 (or Update) the view: every #Project page then shows it above its blocks, with only what is about that page, without a
 macro in each page. Click its header to fold it (Planner remembers this per view on this device); **Open in Planner**
-opens the view. Untick the tag to take it off those pages.
+opens the view. Untick the tag to take it off those pages. A page that already holds a block of the view shows the
+block only. **Save current view** saves a new view on no pages: tick its own tags. Each saved view needs its own name
+(any case).
 
 A Kanban in a page shows only the columns that hold a card, so a narrow block is not mostly empty columns.
 

@@ -8,7 +8,7 @@ import propsFixture from "./core/__fixtures__/class-properties.json";
 import { TAG_PROPERTIES_QUERY, TAGS_QUERY } from "./core/schema";
 import { DEBOUNCE_MS } from "./ui/changes";
 import { MACRO_TEXT, OPEN_NODE, OPEN_QUICK, OPEN_VIEW, PAGE_OF_QUERY, QUICK_KIND, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
-import { PAGE_BY_NAME_QUERY, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
+import { PAGE_BY_NAME_QUERY, PAGE_MACROS_QUERY, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
 import { blockStyle } from "./ui/block-style";
 import { fakeChangeFeed, fakeClock, fakeStorage, fixtureDq } from "./ui/test-fakes";
 import { buildTagInfos } from "./core/schema";
@@ -954,7 +954,7 @@ describe("in-page block (N06b)", () => {
       const base = fixtureDq();
       f.deps.dq.mockImplementation((async (q: string, ...inputs: unknown[]) =>
         q === PAGE_BY_NAME_QUERY ? ((inputs[0] as string[])[0] === "atlas" ? [[{ id: 900, title: "Atlas", tags: [{ ident: project.ident }] }]] : [])
-          : q === SCOPE_QUERY ? [[900], [195]] : base(q, ...inputs)) as never);
+          : q === SCOPE_QUERY ? [[900], [195]] : q === PAGE_MACROS_QUERY ? [] : base(q, ...inputs)) as never);
       registerApp(f.deps, root);
       f.flush();
       const panelCalls = () => f.deps.providePageUI.mock.calls.map(([ui]) => ui);
@@ -979,7 +979,7 @@ describe("in-page block (N06b)", () => {
       f.deps.storage = fakeStorage({ blocks: [{ ...roadmapView(), config: serializeViewConfig({ ...defaultViewConfig(project), showOn: [project.ident] }) }] });
       const base = fixtureDq();
       f.deps.dq.mockImplementation((async (q: string, ...inputs: unknown[]) =>
-        q === PAGE_BY_NAME_QUERY ? [[{ id: 900, title: "Atlas", tags: [{ ident: project.ident }] }]] : q === SCOPE_QUERY ? [[900], [195]] : base(q, ...inputs)) as never);
+        q === PAGE_BY_NAME_QUERY ? [[{ id: 900, title: "Atlas", tags: [{ ident: project.ident }] }]] : q === SCOPE_QUERY ? [[900], [195]] : q === PAGE_MACROS_QUERY ? [] : base(q, ...inputs)) as never);
       registerApp(f.deps, root);
       f.flush();
       await vi.waitFor(() => expect(lastPage(f)?.template).toContain("<details"));
@@ -1015,7 +1015,7 @@ describe("in-page block (N06b)", () => {
     const UUID = "6a000000-0000-4000-8000-0000000000aa";
     const base = fixtureDq();
     f.deps.dq.mockImplementation((async (q: string, ...inputs: unknown[]) =>
-      q === PAGE_OF_QUERY ? [[900, "Project Atlas"]] : q === SCOPE_QUERY ? [[900], [195]] : base(q, ...inputs)) as never);
+      q === PAGE_OF_QUERY ? [[900, "Project Atlas"]] : q === SCOPE_QUERY ? [[900], [195]] : q === PAGE_MACROS_QUERY ? [] : base(q, ...inputs)) as never);
     f.slotted.forEach((cb) => cb({ slot: "slot__q", payload: { arguments: [":planner", "agenda", "Project"], uuid: UUID } }));
     await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(1));
     expect(f.deps.provideUI.mock.calls[0][0].template).toContain('data-view-kind="agenda"');

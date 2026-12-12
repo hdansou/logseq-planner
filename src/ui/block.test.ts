@@ -268,7 +268,7 @@ describe("in context (N81)", () => {
   it("scopeData with the page's uuid drops the page's own link from node and task titles (N84)", () => {
     const out = scopeData({
       nodes: [{ id: 1, links: [], title: `Launch post [[${PAGE}]]` }] as never,
-      tasks: [{ id: 10, nodeIds: [1], title: `Draft #[[${PAGE}]] note` }] as never, titles: new Map(),
+      tasks: [{ id: 10, nodeIds: [1], title: `Draft note #[[${PAGE}]]` }] as never, titles: new Map(),
     }, new Set([1]), PAGE);
     expect([out.nodes[0].title, out.tasks[0].title]).toEqual(["Launch post", "Draft note"]);
   });
