@@ -99,6 +99,21 @@ describe("columns", () => {
   });
 });
 
+describe("hide empty (N84: the in-page block)", () => {
+  it("leaves out the columns and lanes no card is in; all of them when every one is empty", async () => {
+    const all = await project({});
+    const l = await project({ hideEmpty: true });
+    expect(l.columns.map((c) => c.title)).toEqual(all.columns.filter((c) => c.count > 0).map((c) => c.title));
+    expect(l.rows[0].cells.map((c) => c.column.title)).toEqual(l.columns.map((c) => c.title));
+    const lanes = await project({ laneProp: choiceProp(tag("Project"), "Owner"), hidden: [colKey(tag("Project"), "Status", "Todo")], hideEmpty: true });
+    expect(lanes.lanes.map((x) => x.title)).toEqual(["Alice", "No Owner"]);
+    expect(lanes.rows.map((r) => r.lane!.title)).toEqual(["Alice", "No Owner"]);
+    expect(lanes.rows.every((r) => r.cells.length === lanes.columns.length)).toBe(true);
+    const none = await project({ items: [], hideEmpty: true });
+    expect(none.columns.length).toBe(all.columns.length);
+  });
+});
+
 describe("hidden columns (N08)", () => {
   const p = () => tag("Project");
   const titles = (l: KanbanLayout) => l.columns.map((c) => c.title);

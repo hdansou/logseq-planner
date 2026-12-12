@@ -2,6 +2,7 @@
 // view, drawn by the same `renderViewArea` as the workspace's view area. The slot is ordinary host DOM: no script and no
 // listener of ours runs there, so the markup is made read-only here and every click goes through `data-on-click` to a
 // model handler (`OPEN_NODE`, `OPEN_VIEW`). `createBlocks` keeps the live slots and redraws them on graph changes.
+import { withoutRef } from "../core/display-title";
 import { loadTagInfos, tagsTitle, type Dq, type ViewTags } from "../core/schema";
 import type { ZoneOffset } from "../core/normalize";
 import { defaultViewConfig, serializeViewConfig, validateViewConfig, VIEW_KINDS, withKnownTags, type ViewConfig, type ViewKind } from "../core/view-config";
@@ -61,9 +62,9 @@ export function quickArgs(args: readonly string[]): QuickArgs | null {
 }
 
 /** N81: the page a block is on: `[id title]`, by a `#uuid` input. */
-export const PAGE_OF_QUERY = `[:find ?p ?title
+export const PAGE_OF_QUERY = `[:find ?p ?title ?pu
           :in $ ?u
-          :where [?blk :block/uuid ?u] [?blk :block/page ?p] [?p :block/title ?title]]`;
+          :where [?blk :block/uuid ?u] [?blk :block/page ?p] [?p :block/title ?title] [?p :block/uuid ?uu] [(str ?uu) ?pu]]`;
 
 /**
  * N81 in context: what a view block keeps: blocks that reference the page (inline link, tag or node property), blocks on the page, and
@@ -75,6 +76,8 @@ export const SCOPE_QUERY = `[:find ?b
 
 export interface PageScope {
   title: string;
+  /** The page's uuid: its refs leave the titles in context (N84). */
+  uuid: string;
   ids: ReadonlySet<number>;
 }
 
@@ -83,23 +86,25 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** N81: what the page the block `uuid` is on keeps in context; null when the block or its page is not found. */
 export async function loadPageScope(dq: Dq, uuid: string): Promise<PageScope | null> {
   if (!UUID_RE.test(uuid)) return null;
-  const page = (await dq(PAGE_OF_QUERY, `#uuid "${uuid}"`)) as [number, string][];
+  const page = (await dq(PAGE_OF_QUERY, `#uuid "${uuid}"`)) as [number, string, string][];
   if (!page.length) return null;
-  const [id, title] = page[0];
-  return { title, ids: await scopeIds(dq, id) };
+  const [id, title, pageUuid] = page[0];
+  return { title, uuid: pageUuid, ids: await scopeIds(dq, id) };
 }
 
 /**
  * N81: the view's data in context: the nodes in it, their links to other kept nodes, and the tasks linked to a kept
- * node (their node ids cut to the kept ones). Titles stay (they only resolve refs).
+ * node (their node ids cut to the kept ones). With the page's uuid, titles lose their refs to the page (N84: every card
+ * there links it).
  */
-export function scopeData(data: ViewData, ids: ReadonlySet<number>): ViewData {
+export function scopeData(data: ViewData, ids: ReadonlySet<number>, pageUuid?: string): ViewData {
+  const title = (t: string) => (pageUuid ? withoutRef(t, pageUuid) : t);
   const nodes = data.nodes.filter((n) => ids.has(n.id));
   const kept = new Set(nodes.map((n) => n.id));
   const tasks = data.tasks
-    .map((t) => ({ ...t, nodeIds: t.nodeIds.filter((id) => kept.has(id)) }))
+    .map((t) => ({ ...t, title: title(t.title), nodeIds: t.nodeIds.filter((id) => kept.has(id)) }))
     .filter((t) => t.nodeIds.length > 0);
-  return { ...data, nodes: nodes.map((n) => ({ ...n, links: n.links.filter((id) => kept.has(id)) })), tasks };
+  return { ...data, nodes: nodes.map((n) => ({ ...n, title: title(n.title), links: n.links.filter((id) => kept.has(id)) })), tasks };
 }
 
 /** The saved view named `name`: the exact name first, then ignoring case; null when none matches. */
@@ -272,7 +277,7 @@ export function createBlocks(deps: BlockDeps): Blocks {
       if (config.context === "page") {
         const page = await loadPageScope(deps.dq, slot.uuid);
         if (!page) return failedViewBlock(saved.name, "the page this block is on was not found");
-        data = scopeData(loaded.data, page.ids);
+        data = scopeData(loaded.data, page.ids, page.uuid);
         scope = { title: page.title, shown: data.nodes.length, total: loaded.data.nodes.length };
       }
       // N81: in context with nothing about this page, the view's own empty state ("No #Task nodes yet") would be wrong.

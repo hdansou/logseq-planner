@@ -66,6 +66,8 @@ export interface ViewSession {
   datePending: ReadonlyMap<string, DateWrite[]>;
   /** Timeline: the title column's width in px (N36); null = the default. */
   labelWidth: number | null;
+  /** Kanban: leave out the columns and lanes with no card (N84: the in-page block and panel, read-only). */
+  hideEmpty?: boolean;
 }
 
 /**
@@ -76,7 +78,7 @@ export interface ViewSession {
 export const blockSession = (): ViewSession => ({
   anchor: null, expanded: new Set(), collapsed: new Set(), agendaOpen: new Set(["later", "none", "earlier"]),
   agendaGroups: AGENDA_GROUP_PAGE, agendaOverdue: AGENDA_GROUP_PAGE, kbShown: new Map(), pending: new Map(), moveOpen: null, popover: null,
-  editDates: false, datePending: new Map(), labelWidth: null,
+  editDates: false, datePending: new Map(), labelWidth: null, hideEmpty: true,
 });
 
 /** Everything the view area is drawn from. */
@@ -260,7 +262,7 @@ export function kanbanLayout(a: ViewAreaInput, now: Now): KanbanLayout {
     columnProp: byWhen ? whenColumnProp(periods) : kanbanProp(a.view, c.columnProp)!, laneProp: kanbanProp(a.view, c.laneProp), sort: c.sort, today: now.today,
     choiceProps: a.view.choiceProps, doneValues: c.doneValues, titles: a.titles, pending: new Set([...a.session.pending.keys(), ...a.session.datePending.keys()]),
     when: byWhen ? { periods, fixed: (item) => { const p = props(item.node); return !p.start && !p.end; } } : undefined,
-    hidden: c.hiddenColumns[c.columnProp] ?? [], hiddenFields: c.hiddenFields,
+    hidden: c.hiddenColumns[c.columnProp] ?? [], hiddenFields: c.hiddenFields, hideEmpty: a.session.hideEmpty,
     cardFields: new Map(a.view.tags.map((t) => [t.ident, cardFieldsOf(c, t, a.view)])),
     tagTitles: a.view.tags.length > 1 ? new Map(a.view.tags.map((t) => [t.ident, `#${t.title}`])) : undefined,
   });

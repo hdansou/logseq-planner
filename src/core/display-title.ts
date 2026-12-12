@@ -23,3 +23,17 @@ export function refUuids(titles: Iterable<string>): string[] {
   }
   return [...out];
 }
+
+/**
+ * N84: `title` without its refs to the node `uuid` (`[[uuid]]` or `#[[uuid]]`, any case) and the extra spaces they
+ * leave. A block in context drops its own page this way: every card there links it. Unchanged when nothing else is left.
+ */
+export function withoutRef(title: string, uuid: string): string {
+  const id = uuid.toLowerCase();
+  if (!title.toLowerCase().includes(`[[${id}]]`)) return title;
+  const out = title
+    .replace(/(^|\s*)#?\[\[([^\[\]]+)\]\]/g, (all, lead: string, inner: string) => (inner.toLowerCase() === id ? (lead ? " " : "") : all))
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return out ? out : title;
+}

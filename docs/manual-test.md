@@ -451,6 +451,13 @@ Playwright pointer clicks and the keyboard only.
 | R8 | Planner: untick #Project, Update | The panel leaves the page | pass | N83 | 2026-12-12 | |
 | R9 | Dark mode; the nightly; a marketplace install (cross-origin) | As above | not run | | | `provideUI` with a path is done by the host, so it should not need the host document: unverified |
 
+## S. Fits a page (N84)
+
+| Id | Steps | Expected | Result | Build | Date | Notes |
+|---|---|---|---|---|---|---|
+| S1 | Project Atlas: the quick Kanban and "Atlas tasks" (in context) | Titles without "Project Atlas"; the independent "Stable tasks" keeps it | pass | N84 | 2026-12-12 | stable 2.0.2 |
+| S2 | The quick Kanban (Backlog empty) | Columns Todo, Doing, In Review, Done, No Status; no empty Backlog | pass | N84 | 2026-12-12 | |
+
 ## N. Edit dates in the Timeline (N06c)
 
 Desktop app. `planner-project`: DateTime Start / End on #Task and #Milestone. `planner-desktop-2`: Date Start / End on

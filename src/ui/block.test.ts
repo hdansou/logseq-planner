@@ -237,16 +237,17 @@ describe("createBlocks: a saved view in a page", () => {
 
 describe("in context (N81)", () => {
   const BLOCK = "6a000000-0000-4000-8000-0000000000aa";
+  const PAGE = "6a000000-0000-4000-8000-0000000000dd";
   /** fixtureDq plus the two scope queries: the block sits on page 900 "Project Atlas", which `refs` refer to. */
   const scopedDq = (refs: number[]): Dq => async (q, ...inputs) => {
-    if (q === PAGE_OF_QUERY) return inputs[0] === `#uuid "${BLOCK}"` ? [[900, "Project Atlas"]] : [];
+    if (q === PAGE_OF_QUERY) return inputs[0] === `#uuid "${BLOCK}"` ? [[900, "Project Atlas", PAGE]] : [];
     if (q === SCOPE_QUERY) return inputs[0] === 900 ? [[900], ...refs.map((id) => [id])] : [];
     return fixtureDq()(q, ...inputs);
   };
 
   it("loadPageScope: the page's title and the ids in scope (the page too); an unknown or malformed uuid is null", async () => {
     const dq = scopedDq([195]);
-    expect(await loadPageScope(dq, BLOCK)).toEqual({ title: "Project Atlas", ids: new Set([900, 195]) });
+    expect(await loadPageScope(dq, BLOCK)).toEqual({ title: "Project Atlas", uuid: PAGE, ids: new Set([900, 195]) });
     expect(await loadPageScope(dq, "6a000000-0000-4000-8000-0000000000bb")).toBeNull();
     const spy = vi.fn(dq);
     expect(await loadPageScope(spy, "not a uuid\"]")).toBeNull();
@@ -259,6 +260,22 @@ describe("in context (N81)", () => {
     const out = scopeData({ nodes: [node(1, [2]), node(2), node(3, [1])], tasks: [task(10, [1, 2]), task(11, [2]), task(12, [3, 1])], titles: new Map() }, new Set([1, 3]));
     expect(out.nodes.map((n) => [n.id, n.links])).toEqual([[1, []], [3, [1]]]);
     expect(out.tasks.map((t) => [t.id, t.nodeIds])).toEqual([[10, [1]], [12, [3, 1]]]);
+  });
+
+  it("scopeData with the page's uuid drops the page's own link from node and task titles (N84)", () => {
+    const out = scopeData({
+      nodes: [{ id: 1, links: [], title: `Launch post [[${PAGE}]]` }] as never,
+      tasks: [{ id: 10, nodeIds: [1], title: `Draft #[[${PAGE}]] note` }] as never, titles: new Map(),
+    }, new Set([1]), PAGE);
+    expect([out.nodes[0].title, out.tasks[0].title]).toEqual(["Launch post", "Draft note"]);
+  });
+
+  it("a Kanban block shows only the columns that hold a card (N84)", async () => {
+    const { slot } = setup({ blocks: [saved("v-1", "Board", inContext(defaultViewConfig(tag("Project"), "kanban")))], dq: scopedDq([195, 200]) });
+    const el = await slot("slot__a", [":planner", "Board"], BLOCK);
+    const counts = [...el.querySelectorAll("[data-kb-column]")].map((h) => h.querySelector("[data-kb-count]")?.textContent);
+    expect(counts.length).toBeGreaterThan(0);
+    expect(counts).not.toContain("0");
   });
 
   const inContext = (config: ViewConfig): ViewConfig => ({ ...config, context: "page" });

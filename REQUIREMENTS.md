@@ -134,6 +134,8 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   this block for the session; the macro's kind is the lasting one) and **Open in Planner** (opens Planner on that tag and
   kind, not saved). A saved view whose name equals the whole macro text wins. A missing or unknown tag shows how to write
   the macro.
+- **Fits a page** (N84). In context, titles leave out the page's own link (every card there has it). A Kanban in a block
+  or a page panel shows only the columns and swimlanes that hold a card.
 - **Panel on pages of a tag** (N83). A saved view's **Show on pages of** (settings bar, your own tags, saved with the
   view): every page carrying a ticked tag shows the view above its blocks, under the title, with only what is about that
   page (as In context) and the "Only <page> · N of M" chip; no macro to paste, nothing written into those pages. Several

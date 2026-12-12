@@ -74,7 +74,8 @@ view as Planner draws it, anchored on today. Click an item to open its node.
 **In context or independent.** In Planner's settings bar, **In a page** decides what the view shows in a page.
 **Independent** (the default) shows the whole view everywhere. **In context** shows only what is about the page the
 block is on: nodes that link the page (an inline link, a tag or a node property), blocks written on it, and the page
-itself when it is a node of the view, with their tasks. The header then reads "Only Project Atlas · 5 of 8". Save one
+itself when it is a node of the view, with their tasks. The header then reads "Only Project Atlas · 5 of 8", and the
+titles leave out the page's own link ("Launch post outline", not "Launch post outline Project Atlas"). Save one
 view in context, for example a #Task Kanban, and put it on every project page: each page shows its own tasks. In
 Planner itself the setting changes nothing.
 
@@ -89,6 +90,8 @@ you can change it and save it as a view.
 (or Update) the view: every #Project page then shows it above its blocks, with only what is about that page, without a
 macro in each page. Click its header to fold it (Planner remembers this per view on this device); **Open in Planner**
 opens the view. Untick the tag to take it off those pages.
+
+A Kanban in a page shows only the columns that hold a card, so a narrow block is not mostly empty columns.
 
 It is read-only: no toolbar, menus, filters, drag, Move menu, connectors or row toggles. Nested
 Timeline children are shown open, task rows folded; long Agenda and Kanban lists end in "N more".

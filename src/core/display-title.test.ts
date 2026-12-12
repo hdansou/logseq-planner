@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayTitle, LINK_PLACEHOLDER, refUuids, titlesByUuid } from "./display-title";
+import { displayTitle, LINK_PLACEHOLDER, refUuids, titlesByUuid, withoutRef } from "./display-title";
 
 const SITE = "6a000000-0000-4000-8000-000000000001";
 const MOBILE = "6a000000-0000-4000-8000-000000000002";
@@ -38,5 +38,20 @@ describe("refUuids (titles of linked nodes outside the loaded set)", () => {
     expect(refUuids([`Draft brief [[${SITE}]]`, `Sync [[${SITE.toUpperCase()}]] with [[${MOBILE}]]`, "No refs [[Some page]]", `bare ${MOBILE}`]))
       .toEqual([SITE, MOBILE]);
     expect(refUuids([])).toEqual([]);
+  });
+});
+
+describe("withoutRef (N84: a block in context drops its own page from titles)", () => {
+  const U = "6a000000-0000-4000-8000-0000000000dd";
+  it("drops the ref, a tag ref to it too, and the spaces it leaves; any case", () => {
+    expect(withoutRef(`Launch post outline [[${U}]]`, U)).toBe("Launch post outline");
+    expect(withoutRef(`Review #[[${U.toUpperCase()}]] sync spec`, U)).toBe("Review sync spec");
+    expect(withoutRef(`[[${U}]]: kickoff`, U)).toBe(": kickoff");
+  });
+  it("keeps other refs, and the title whole when nothing else is left", () => {
+    const other = "6a000000-0000-4000-8000-0000000000ee";
+    expect(withoutRef(`Sync [[${other}]] and [[${U}]]`, U)).toBe(`Sync [[${other}]] and`);
+    expect(withoutRef(`[[${U}]]`, U)).toBe(`[[${U}]]`);
+    expect(withoutRef(` #[[${U}]] `, U)).toBe(` #[[${U}]] `);
   });
 });

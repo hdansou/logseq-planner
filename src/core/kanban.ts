@@ -118,6 +118,8 @@ export interface KanbanInput {
   pending: ReadonlySet<string>;
   /** Keys of the columns not shown (value uuids, `NO_VALUE`); unknown keys are ignored. */
   hidden: readonly string[];
+  /** N84 (the in-page block, read-only): leave out the columns and lanes no card is in, unless every one is empty. */
+  hideEmpty?: boolean;
   /** "#Title" by tag ident, given for a view of two or more tags: cards then name their tag (N38). */
   tagTitles?: ReadonlyMap<string, string>;
   /** Idents of the choice properties whose value a card leaves out (N38). */
@@ -232,7 +234,16 @@ export function layoutKanban(input: KanbanInput): KanbanLayout {
   const created = new Map(input.items.map((i) => [i.node.uuid, i.node.created]));
   const newest = (a: KanbanCard, b: KanbanCard) => byNewest(created.get(a.uuid), created.get(b.uuid)) || order(a, b);
   for (const r of rows) for (const c of r.cells) c.cards.sort(input.when && (c.column.key === "overdue" || c.column.key === NO_VALUE) ? newest : order);
-  return { columns, allColumns, lanes, rows, sort: input.sort, lanesReadOnly: laneProp?.ident === TAG_KEY, doneHidden };
+  const layout = { columns, allColumns, lanes, rows, sort: input.sort, lanesReadOnly: laneProp?.ident === TAG_KEY, doneHidden };
+  return input.hideEmpty ? withoutEmpty(layout) : layout;
+}
+
+/** N84: the layout without the columns and lanes no card is in (unchanged when every column is empty). */
+function withoutEmpty(l: KanbanLayout): KanbanLayout {
+  const keep = l.columns.map((c) => c.count > 0);
+  if (!keep.some(Boolean)) return l;
+  const rows = l.rows.filter((r) => !r.lane || r.lane.count > 0).map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]) }));
+  return { ...l, columns: l.columns.filter((_, i) => keep[i]), lanes: l.lanes.filter((x) => x.count > 0), rows };
 }
 
 /** The cell at column `column` and lane `lane` (null without swimlanes); throws when there is none. */

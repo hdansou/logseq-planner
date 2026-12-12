@@ -34,7 +34,7 @@ export function routePage(path: string): { name: string } | { uuid: string } | n
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? { uuid: id.toLowerCase() } : { name: id.toLowerCase() };
 }
 
-const PAGE_PULL = "(pull ?p [:db/id :block/title {:block/tags [:db/ident]}])";
+const PAGE_PULL = "(pull ?p [:db/id :block/uuid :block/title {:block/tags [:db/ident]}])";
 /** A page by `:block/name`: names as one collection input of strings (a top-level string input is EDN-read by the host). */
 export const PAGE_BY_NAME_QUERY = `[:find ${PAGE_PULL}
           :in $ [?n ...]
@@ -44,7 +44,7 @@ export const PAGE_BY_UUID_QUERY = `[:find ${PAGE_PULL}
           :in $ ?u
           :where [?p :block/uuid ?u] [?p :block/name]]`;
 
-interface PageRow { id: number; title: string; tags?: { ident?: string }[] }
+interface PageRow { id: number; uuid?: string; title: string; tags?: { ident?: string }[] }
 
 /** The SDK and graph access the panels need; `src/app.ts` wires the real ones. */
 export interface PanelDeps {
@@ -104,7 +104,7 @@ export function createPagePanels(deps: PanelDeps): PagePanels {
       const config = withKnownTags(saved.config, tags);
       const view = validateViewConfig(config, tags);
       const all = await readViewData(deps.dq, config, tags, deps.zone);
-      const data = scopeData(all, ids);
+      const data = scopeData(all, ids, page.uuid === undefined ? undefined : String(page.uuid));
       const counts = { shown: data.nodes.length, total: all.nodes.length };
       const html = data.nodes.length ? renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now).view : emptyInContext(view, page.title);
       return panelHtml(saved, html, deps.doc, page.title, counts, open, tagsTitle(view.tags));
