@@ -417,7 +417,7 @@ the UI with Playwright pointer clicks and the keyboard (no DOM `.click()`, no AP
 | P6 | Project Borealis and Project Empty: insert the same block | Borealis 2 of 8 with its two tasks; Empty 0 of 8 and "No #Task nodes link “Project Empty” yet. Link the page from one, or write one on it." | pass | b358561+ | 2026-12-12 | first run showed the view's own "No #Task nodes yet. Tag a page or block…", wrong in context: fixed with a test, seen again after the rebuild |
 | P7 | `t t` with the block on screen | The block and its chip follow light and dark | pass | b358561+ | 2026-12-12 | Logseq's default theme; chip tint-soft on both |
 | P8 | Open in Planner → In a page → Independent → Update; look at Atlas and Empty; set In context again | No chip, every task on both pages; In context again: chips back | pass | b358561+ | 2026-12-12 | |
-| P9 | The same on the stable Logseq.app (b09316a) | As P1–P8 | not run | | | |
+| P9 | The same on the stable Logseq.app | As P1–P8 | pass | 1846d6c | 2026-12-12 | Logseq.app 2.0.2, same graph (the nightly instance stopped first), a second view "Stable tasks": made by clicks, slash command, 6 of 8 on Atlas, a card opened and Back returned, Open in Planner showed In context, Timeline + Update stayed scoped, Project Empty showed the new message, Independent took the chip away; themes not switched there |
 
 ## N. Edit dates in the Timeline (N06c)
 
