@@ -78,6 +78,13 @@ itself when it is a node of the view, with their tasks. The header then reads "O
 view in context, for example a #Task Kanban, and put it on every project page: each page shows its own tasks. In
 Planner itself the setting changes nothing.
 
+**Quick view.** For a page of its own without saving a view first, type `/Planner quick view`: it inserts
+`{{renderer :planner, kanban, Task}}`. Change the kind (timeline, calendar, agenda, kanban or matrix) and the tag; for
+several tags write `Task + Meeting`. Write the tag's name without `#`: picking it from Logseq's `#` menu tags the block
+itself and leaves the macro without a tag. A quick view is always in context and uses the kind's default settings. The
+tabs in its header switch the kind until Logseq restarts; **Open in Planner** opens Planner on that tag and kind, where
+you can change it and save it as a view.
+
 It is read-only: no toolbar, menus, filters, drag, Move menu, connectors or row toggles. Nested
 Timeline children are shown open, task rows folded; long Agenda and Kanban lists end in "N more".
 It redraws when the graph changes, whether Planner is open or not, and scrolls inside itself. Two

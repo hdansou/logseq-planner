@@ -4,7 +4,7 @@
 // model handler (`OPEN_NODE`, `OPEN_VIEW`). `createBlocks` keeps the live slots and redraws them on graph changes.
 import { loadTagInfos, tagsTitle, type Dq, type ViewTags } from "../core/schema";
 import type { ZoneOffset } from "../core/normalize";
-import { validateViewConfig, withKnownTags, type ViewConfig } from "../core/view-config";
+import { defaultViewConfig, serializeViewConfig, validateViewConfig, VIEW_KINDS, withKnownTags, type ViewConfig, type ViewKind } from "../core/view-config";
 import type { ListedView, SavedView, ViewStore } from "../storage";
 import type { MacroSlotEvent, TagInfo } from "../types";
 import { BLOCK_CLASS } from "./block-style";
@@ -21,6 +21,12 @@ export const MACRO_TEXT = `{{renderer ${MACRO}, }}`;
 export const OPEN_NODE = "plannerOpenNode";
 /** Model handler: open Planner on the saved view the clicked element carries (`data-view-id`). */
 export const OPEN_VIEW = "plannerOpenView";
+/** Model handler (N82): a quick view's kind tab; the element carries the block uuid (`data-uuid`) and the kind (`data-kind`). */
+export const QUICK_KIND = "plannerQuickKind";
+/** Model handler (N82): Open in Planner on a quick view; the element carries the block uuid (`data-uuid`). */
+export const OPEN_QUICK = "plannerOpenQuick";
+/** What the slash command "Planner quick view" inserts (N82): the user changes the kind and the tag. */
+export const QUICK_MACRO_TEXT = `{{renderer ${MACRO}, kanban, Task}}`;
 /** Without the host document (cross-origin) gone slots cannot be seen: at most this many are kept, the oldest dropped. */
 export const MAX_BLIND_SLOTS = 20;
 
@@ -31,6 +37,27 @@ export const MAX_BLIND_SLOTS = 20;
 export function macroViewName(args: readonly string[]): string | null {
   if (args[0]?.trim() !== MACRO) return null;
   return args.slice(1).join(", ").trim();
+}
+
+/** A quick view's macro (N82): a view kind, then the view's tags by name. */
+export interface QuickArgs {
+  kind: ViewKind;
+  /** Tag titles as written; empty when none follows the kind. */
+  tags: string[];
+}
+
+/**
+ * N82: `{{renderer :planner, kanban, Task}}` → `{kind, tags}` when the first argument is a view kind (any case); the tags
+ * are the other arguments, each also split at "+", with a typed "#" or "[[ ]]" dropped. Written without "#": picking a
+ * tag from Logseq's # menu tags the macro block itself and leaves nothing in the macro (seen live). Null otherwise.
+ */
+export function quickArgs(args: readonly string[]): QuickArgs | null {
+  if (args[0]?.trim() !== MACRO) return null;
+  const kind = args[1]?.trim().toLowerCase();
+  if (!VIEW_KINDS.includes(kind as ViewKind)) return null;
+  const tags = args.slice(2).flatMap((a) => a.split("+"))
+    .map((t) => t.trim().replace(/^#/, "").replace(/^\[\[(.*)\]\]$/, "$1").trim()).filter(Boolean);
+  return { kind: kind as ViewKind, tags };
 }
 
 /** N81: the page a block is on: `[id title]`, by a `#uuid` input. */
@@ -138,12 +165,19 @@ export function readOnly(html: string, doc: Document): string {
 }
 
 /** A saved view's block: the header (name, tags, Open in Planner) and the read-only view. */
-export function viewBlock(saved: SavedView, view: ViewTags, viewHtml: string, doc: Document, scope?: { title: string; shown: number; total: number }): string {
+export function viewBlock(saved: SavedView, view: ViewTags, viewHtml: string, doc: Document, scope?: { title: string; shown: number; total: number }, quick?: { uuid: string }): string {
   const chip = scope ? `<span class="pl-block-scope" data-planner-scope>Only ${esc(scope.title)} · ${scope.shown} of ${scope.total}</span>` : "";
-  const head = `<div class="pl-block-head"><b class="pl-block-name">${esc(saved.name)}</b><span class="pl-block-tags">${esc(tagsTitle(view.tags))}</span>${chip}`
-    + `<button type="button" class="pl-btn" data-on-click="${OPEN_VIEW}" data-view-id="${esc(saved.id)}">Open in Planner</button></div>`;
+  const head = quick
+    // N82: a quick view is named by its tags; its kind tabs and Open in Planner carry the block's uuid.
+    ? `<div class="pl-block-head"><b class="pl-block-name">${esc(tagsTitle(view.tags))}</b>`
+      + `<span class="pl-seg pl-block-kinds" role="group" aria-label="View">${VIEW_KINDS.map((k) => `<button type="button" class="pl-seg-btn" data-on-click="${QUICK_KIND}" data-uuid="${esc(quick.uuid)}" data-kind="${k}" aria-pressed="${k === saved.config.kind}">${KIND_TITLES[k]}</button>`).join("")}</span>`
+      + `${chip}<button type="button" class="pl-btn" data-on-click="${OPEN_QUICK}" data-uuid="${esc(quick.uuid)}">Open in Planner</button></div>`
+    : `<div class="pl-block-head"><b class="pl-block-name">${esc(saved.name)}</b><span class="pl-block-tags">${esc(tagsTitle(view.tags))}</span>${chip}`
+      + `<button type="button" class="pl-btn" data-on-click="${OPEN_VIEW}" data-view-id="${esc(saved.id)}">Open in Planner</button></div>`;
   return root(` data-view-kind="${saved.config.kind}"`, head + `<div class="pl-block-view">${readOnly(viewHtml, doc)}</div>`);
 }
+
+const KIND_TITLES: Record<ViewKind, string> = { timeline: "Timeline", calendar: "Calendar", agenda: "Agenda", kanban: "Kanban", matrix: "Matrix" };
 
 /** The SDK and graph access the blocks need; `src/app.ts` wires the real ones. */
 export interface BlockDeps {
@@ -175,6 +209,10 @@ export interface Blocks {
   idle(): Promise<void>;
   /** The kept slots, oldest first (tests). */
   slots(): string[];
+  /** N82: a quick view's kind tab: that block shows `kind` for this session; its slots are drawn again. */
+  quickKind(uuid: string, kind: ViewKind): Promise<void>;
+  /** N82: the config a quick view block shows now (Open in Planner), null when the block is not a quick view. */
+  quickConfig(uuid: string): ViewConfig | null;
 }
 
 /**
@@ -185,7 +223,11 @@ export interface Blocks {
  * so the registry keeps the newest `MAX_BLIND_SLOTS`.
  */
 export function createBlocks(deps: BlockDeps): Blocks {
-  const registry = new Map<string, { name: string; uuid: string }>();
+  const registry = new Map<string, { args: readonly string[]; uuid: string }>();
+  /** N82: a quick view's kind picked by its tabs, by block uuid; this session only (the macro's kind is the lasting one). */
+  const kinds = new Map<string, ViewKind>();
+  /** N82: the config each quick view block showed last, by block uuid (Open in Planner). */
+  const quickConfigs = new Map<string, ViewConfig>();
   let owed: Set<string> | null = null;
   let running: Promise<void> | null = null;
 
@@ -212,7 +254,7 @@ export function createBlocks(deps: BlockDeps): Blocks {
   }
 
   /** One block's HTML: the loaded view, cut to the block's page when the view is in context (N81). */
-  async function draw(saved: SavedView, loaded: Loaded, tags: TagInfo[], now: Now, slot: { uuid: string }): Promise<string> {
+  async function draw(saved: SavedView, loaded: Loaded, tags: TagInfo[], now: Now, slot: { uuid: string }, quick = false): Promise<string> {
     if ("error" in loaded) return failedViewBlock(saved.name, loaded.error);
     try {
       const { config, view } = loaded;
@@ -227,10 +269,10 @@ export function createBlocks(deps: BlockDeps): Blocks {
       // N81: in context with nothing about this page, the view's own empty state ("No #Task nodes yet") would be wrong.
       if (scope && !data.nodes.length) {
         const empty = `<p class="pl-block-message" data-planner-message>No ${esc(tagsTitle(view.tags))} nodes link “${esc(scope.title)}” yet. Link the page from one, or write one on it.</p>`;
-        return viewBlock(saved, view, empty, deps.doc, scope);
+        return viewBlock(saved, view, empty, deps.doc, scope, quick ? slot : undefined);
       }
       const area = renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now);
-      return viewBlock(saved, view, area.view, deps.doc, scope);
+      return viewBlock(saved, view, area.view, deps.doc, scope, quick ? slot : undefined);
     } catch (e) {
       return failedViewBlock(saved.name, message(e));
     }
@@ -251,15 +293,41 @@ export function createBlocks(deps: BlockDeps): Blocks {
       const html = messageBlock(`Planner could not load: ${esc(message(e))}`);
       return targets.forEach((s) => show(s, html));
     }
-    const loads = new Map<string, Promise<Loaded>>(); // by saved view id: one load per view per pass
+    const loads = new Map<string, Promise<Loaded>>(); // by saved view id (a quick view: its config): one load per view per pass
+    const loaded = (v: SavedView) => loads.get(v.id) ?? loads.set(v.id, load(v, tags)).get(v.id)!;
     await Promise.all(targets.map(async (slot) => {
       const entry = registry.get(slot)!;
-      const found = findView(views, entry.name);
-      const html = !found ? unknownViewBlock(entry.name, views)
+      const name = macroViewName(entry.args)!;
+      const found = findView(views, name);
+      const quick = found ? null : quickArgs(entry.args);
+      const html = quick ? await drawQuick(quick, entry, tags, now, loaded)
+        : !found ? unknownViewBlock(name, views)
         : "invalid" in found ? failedViewBlock(found.name, found.invalid)
-        : await draw(found, await (loads.get(found.id) ?? loads.set(found.id, load(found, tags)).get(found.id)!), tags, now, entry);
+        : await draw(found, await loaded(found), tags, now, entry);
       if (registry.has(slot)) show(slot, html);
     }));
+  }
+
+  /**
+   * N82: a quick view: the named tags (exact title, then any case), the tab's kind or the macro's, the kind's defaults,
+   * always in context. A missing or unknown tag is a message that says how to write the macro.
+   */
+  async function drawQuick(quick: QuickArgs, entry: { uuid: string }, tags: TagInfo[], now: Now, loaded: (v: SavedView) => Promise<Loaded>): Promise<string> {
+    const kind = kinds.get(entry.uuid) ?? quick.kind;
+    if (!quick.tags.length) {
+      return messageBlock(`Name a tag after the kind, without #: ${esc(`{{renderer ${MACRO}, ${kind}, Task}}`)}. Picking a tag from Logseq's # menu tags this block instead.`);
+    }
+    const named: TagInfo[] = [];
+    for (const title of quick.tags) {
+      const lower = title.toLowerCase();
+      const t = tags.find((x) => x.title === title) ?? tags.find((x) => x.title.toLowerCase() === lower);
+      if (!t) return messageBlock(`No tag named “${esc(title)}”. Write the tag's name after the kind, without #: ${esc(`{{renderer ${MACRO}, ${kind}, Task}}`)}.`);
+      if (!named.includes(t)) named.push(t);
+    }
+    const config: ViewConfig = { ...defaultViewConfig(named, kind), context: "page" };
+    quickConfigs.set(entry.uuid, config);
+    const view: SavedView = { id: `quick:${serializeViewConfig(config)}`, name: tagsTitle(named), config };
+    return draw(view, await loaded(view), tags, now, entry, true);
   }
 
   /** Starts the next pass when none runs and slots are owed; the promise ends when nothing is owed any more. */
@@ -279,21 +347,27 @@ export function createBlocks(deps: BlockDeps): Blocks {
 
   return {
     slotted({ slot, payload }) {
-      const name = macroViewName(payload.arguments);
-      if (name === null) return Promise.resolve();
+      if (macroViewName(payload.arguments) === null) return Promise.resolve();
       registry.delete(slot); // re-inserted as the newest
-      registry.set(slot, { name, uuid: payload.uuid });
+      registry.set(slot, { args: payload.arguments, uuid: payload.uuid });
       if (!deps.host) while (registry.size > MAX_BLIND_SLOTS) registry.delete(registry.keys().next().value!);
       return request([slot]);
     },
     refresh: () => request(registry.keys()),
     reset() {
       registry.clear();
+      kinds.clear();
+      quickConfigs.clear();
       owed = null;
     },
     async idle() {
       while (running) await running;
     },
     slots: () => [...registry.keys()],
+    quickKind(uuid, kind) {
+      kinds.set(uuid, kind);
+      return request([...registry].filter(([, e]) => e.uuid === uuid).map(([slot]) => slot));
+    },
+    quickConfig: (uuid) => quickConfigs.get(uuid) ?? null,
   };
 }

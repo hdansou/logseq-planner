@@ -127,6 +127,13 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   that link the page the block is on (inline link, tag or node property), sit on it, or are it, with the tasks linked to
   them; the header adds "Only <page> · N of M" (M = the view's nodes). A project page can then show its own part of one
   shared view. The workspace has no page and always shows the whole view.
+- **Quick view** (N82). `{{renderer :planner, <kind>, <Tag>}}` (slash command **Planner quick view**; kind = timeline,
+  calendar, agenda, kanban or matrix; several tags as further arguments or joined by "+"; the tag written without "#",
+  because picking it from Logseq's # menu tags the macro block itself) shows that tag's view in the page without a saved
+  view: the kind's default settings, always in context (N81). The header names the tags and has kind tabs (they switch
+  this block for the session; the macro's kind is the lasting one) and **Open in Planner** (opens Planner on that tag and
+  kind, not saved). A saved view whose name equals the whole macro text wins. A missing or unknown tag shows how to write
+  the macro.
 - **Other docked plugins.** In the Sidebar surface Planner docks to the left of any other plugin's frame on the window's
   right edge (e.g. Outline Canvas) and reserves both strips; it follows that frame showing, resizing and hiding.
 - **Click** opens the node in the main area and hides Planner, except in the Sidebar surface

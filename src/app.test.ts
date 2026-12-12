@@ -7,7 +7,7 @@ import tagsFixture from "./core/__fixtures__/tags.json";
 import propsFixture from "./core/__fixtures__/class-properties.json";
 import { TAG_PROPERTIES_QUERY, TAGS_QUERY } from "./core/schema";
 import { DEBOUNCE_MS } from "./ui/changes";
-import { MACRO_TEXT, OPEN_NODE, OPEN_VIEW } from "./ui/block";
+import { MACRO_TEXT, OPEN_NODE, OPEN_QUICK, OPEN_VIEW, PAGE_OF_QUERY, QUICK_KIND, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
 import { blockStyle } from "./ui/block-style";
 import { fakeChangeFeed, fakeClock, fakeStorage, fixtureDq } from "./ui/test-fakes";
 import { buildTagInfos } from "./core/schema";
@@ -933,6 +933,43 @@ describe("in-page block (N06b)", () => {
     expect(f.deps.provideStyle).toHaveBeenCalledTimes(1);
     expect(f.deps.provideStyle).toHaveBeenCalledWith({ key: "planner-block", style: blockStyle() });
     expect(f.deps.registerSlashCommand).toHaveBeenCalledWith("Planner view", expect.any(Function));
+    expect(f.deps.registerSlashCommand).toHaveBeenCalledWith("Planner quick view", expect.any(Function));
+  });
+
+  it("N82: the quick view slash command inserts a kind and a tag to change", () => {
+    const f = fakeDeps();
+    registerApp(f.deps, root);
+    f.flush();
+    f.deps.registerSlashCommand.mock.calls.find(([label]) => label === "Planner quick view")![1]();
+    expect(f.deps.insertAtCursor).toHaveBeenCalledWith("{{renderer :planner, kanban, Task}}");
+    expect(QUICK_MACRO_TEXT).toBe("{{renderer :planner, kanban, Task}}");
+  });
+
+  it("N82: a kind tab redraws that quick view block in the new kind; an unknown kind throws", async () => {
+    const f = withView();
+    const UUID = "6a000000-0000-4000-8000-0000000000aa";
+    const base = fixtureDq();
+    f.deps.dq.mockImplementation((async (q: string, ...inputs: unknown[]) =>
+      q === PAGE_OF_QUERY ? [[900, "Project Atlas"]] : q === SCOPE_QUERY ? [[900], [195]] : base(q, ...inputs)) as never);
+    f.slotted.forEach((cb) => cb({ slot: "slot__q", payload: { arguments: [":planner", "agenda", "Project"], uuid: UUID } }));
+    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(1));
+    expect(f.deps.provideUI.mock.calls[0][0].template).toContain('data-view-kind="agenda"');
+    modelOf(f.deps)[QUICK_KIND]({ dataset: { uuid: UUID, kind: "kanban" } });
+    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(2));
+    expect(f.deps.provideUI.mock.calls[1][0].template).toContain('data-view-kind="kanban"');
+    expect(() => modelOf(f.deps)[QUICK_KIND]({ dataset: { uuid: UUID, kind: "gantt" } })).toThrow(/kind/);
+  });
+
+  it("N82: Open in Planner on a quick view shows Planner on that tag and kind, no saved view selected", async () => {
+    const f = withView();
+    f.slot("slot__q", [":planner", "agenda", "Project"]);
+    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(1));
+    modelOf(f.deps)[OPEN_QUICK]({ dataset: { uuid: "block-slot__q" } });
+    expect(f.deps.showMainUI).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(root.querySelector("[data-view-kind=agenda]")!.getAttribute("aria-pressed")).toBe("true"));
+    expect(root.querySelector("[data-control=tag]")!.textContent).toContain("#Project");
+    expect(root.querySelector("[data-control=saved-views]")!.getAttribute("aria-label")).toBe("Saved views: None");
+    expect(() => modelOf(f.deps)[OPEN_QUICK]({ dataset: { uuid: "not-a-quick-block" } })).toThrow(/quick view/);
   });
 
   it("the slash command inserts the macro at the caret, for the user to type the view's name", () => {

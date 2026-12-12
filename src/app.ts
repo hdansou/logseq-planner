@@ -1,7 +1,8 @@
 import { assertPluginId, clampDockWidth, NO_DRAG_STYLE_KEY, noDragStyle, defaultDockWidth, DOCK_STYLE_KEY, dockFrame, dockHostStyle, HEADBAR, WORKSPACE_FRAME, workspaceFrame } from "./sdk";
 import { createViewStore } from "./storage";
+import { VIEW_KINDS, type ViewKind } from "./core/view-config";
 import { createUiStore } from "./ui-state";
-import { createBlocks, MACRO_TEXT, OPEN_NODE, OPEN_VIEW } from "./ui/block";
+import { createBlocks, MACRO_TEXT, OPEN_NODE, OPEN_QUICK, OPEN_VIEW, QUICK_KIND, QUICK_MACRO_TEXT } from "./ui/block";
 import { blockStyle } from "./ui/block-style";
 import { createChanges, shareFeed } from "./ui/changes";
 import { installNeighbours, type Neighbours } from "./ui/dock-neighbours";
@@ -37,6 +38,8 @@ export const nodeOpener = (deps: AppDeps, keepOpen: () => boolean = () => false)
 
 /** The in-page block's slash command (N06b). */
 export const SLASH_COMMAND = "Planner view";
+/** N82: the slash command that inserts a quick view (`QUICK_MACRO_TEXT`). */
+export const QUICK_SLASH_COMMAND = "Planner quick view";
 
 /** A `data-*` value the clicked element must carry (camelCased dataset key); throws without it. */
 function datasetValue(e: ModelEvent, key: string, what: string): string {
@@ -202,6 +205,24 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
     void workspace.openView(id);
   };
 
+  /** N82: Open in Planner on a quick view block: Planner in the workspace mode on that tag and kind, not saved. */
+  const openQuick = (uuid: string) => {
+    const config = blocks.quickConfig(uuid);
+    if (!config) throw new Error(`Planner: block ${uuid} is not a quick view`);
+    if (surface === "sidebar") {
+      surface = "workspace";
+      stopDock();
+    }
+    open();
+    void workspace.openConfig(config);
+  };
+
+  /** N82: a quick view's kind tab. */
+  const quickKind = (uuid: string, kind: string) => {
+    if (!(VIEW_KINDS as readonly string[]).includes(kind)) throw new Error(`Planner: unknown view kind ${kind}`);
+    void blocks.quickKind(uuid, kind as ViewKind);
+  };
+
   /** The toolbar button: hides Planner while it is shown (the host header stays usable under it), else opens it. The palette command only opens. */
   const toggle = () => (visible ? close() : open());
 
@@ -254,10 +275,13 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
       [OPEN_HANDLER]: toggle,
       [OPEN_NODE]: (e) => openNode(datasetValue(e, "uuid", "node uuid"), { sidebar: false }),
       [OPEN_VIEW]: (e) => openView(datasetValue(e, "viewId", "saved view id")),
+      [OPEN_QUICK]: (e) => openQuick(datasetValue(e, "uuid", "block uuid")),
+      [QUICK_KIND]: (e) => quickKind(datasetValue(e, "uuid", "block uuid"), datasetValue(e, "kind", "view kind")),
     });
     deps.provideStyle({ key: "planner-block", style: blockStyle() });
     deps.onMacroRendererSlotted((e) => void blocks.slotted(e));
     deps.registerSlashCommand(SLASH_COMMAND, () => void deps.insertAtCursor(MACRO_TEXT));
+    deps.registerSlashCommand(QUICK_SLASH_COMMAND, () => void deps.insertAtCursor(QUICK_MACRO_TEXT));
     deps.registerUIItem("toolbar", {
       key: OPEN,
       template: `<a class="button" data-on-click="${OPEN_HANDLER}" title="Planner">${TOOLBAR_ICON}</a>`,

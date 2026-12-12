@@ -17,6 +17,11 @@
 .planner-block .pl-block-scope { flex-shrink: 0; padding: 2px 10px; border-radius: 980px; background: var(--pl-tint-soft); color: var(--pl-label); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .planner-block .pl-block-head .pl-btn { flex-shrink: 0; margin-left: auto; padding: 3px 12px; font-size: 12.5px; white-space: nowrap; }
 
+/* N82 quick view: the kind tabs sit after the name; a narrow block wraps them under it. */
+.planner-block .pl-block-head:has(.pl-block-kinds) { flex-wrap: wrap; }
+.planner-block .pl-block-kinds { flex-shrink: 0; }
+.planner-block .pl-block-kinds > button { padding: 3px 10px; font-size: 12.5px; }
+
 /* The view scrolls here, sideways and down, inside the block. */
 .planner-block .pl-block-view { min-width: 0; max-width: 100%; max-height: 70vh; overflow: auto; }
 

@@ -419,6 +419,21 @@ the UI with Playwright pointer clicks and the keyboard (no DOM `.click()`, no AP
 | P8 | Open in Planner → In a page → Independent → Update; look at Atlas and Empty; set In context again | No chip, every task on both pages; In context again: chips back | pass | b358561+ | 2026-12-12 | |
 | P9 | The same on the stable Logseq.app | As P1–P8 | pass | 1846d6c | 2026-12-12 | Logseq.app 2.0.2, same graph (the nightly instance stopped first), a second view "Stable tasks": made by clicks, slash command, 6 of 8 on Atlas, a card opened and Back returned, Open in Planner showed In context, Timeline + Update stayed scoped, Project Empty showed the new message, Independent took the chip away; themes not switched there |
 
+## Q. Quick view (N82)
+
+Stable Logseq.app 2.0.2, the same graph as P (`planner-n81-e2e`). Playwright pointer clicks and the keyboard only.
+
+| Id | Steps | Expected | Result | Build | Date | Notes |
+|---|---|---|---|---|---|---|
+| Q1 | Type `{{renderer :planner, kanban, #Task`, Escape the # menu; and once Enter on it | Escaped: the macro keeps `#Task`, the block gets no tag, the quick view draws. Picked: the block loses `#Task` and is tagged #Task | pass | N82 | 2026-12-12 | picked: the block became a #Task node, Logseq then shows the macro as text (never renders it) and the views list it as a task. So the tag is written without # (docs) |
+| Q2 | `/Planner quick view`, Enter, leave the block | `{{renderer :planner, kanban, Task}}`; "#Task", five kind tabs (Kanban pressed), "Only Project Atlas · 6 of 9", Open in Planner | pass | N82 | 2026-12-12 | |
+| Q3 | Click the Agenda tab | The block redraws as the Agenda, Agenda pressed | pass | N82 | 2026-12-12 | |
+| Q4 | Go to another page and back | Still the Agenda (session) | pass | N82 | 2026-12-12 | |
+| Q5 | Click an entry; Back | The task opens | pass | N82 | 2026-12-12 | |
+| Q6 | Open in Planner; Saved views → name → Save | Planner on #Task, Agenda, "Saved views: None", In a page = In context; saved as "From quick" | pass | N82 | 2026-12-12 | |
+| Q7 | Type `{{renderer :planner, timeline, Nope` | "No tag named “Nope”. Write the tag's name after the kind, without #: {{renderer :planner, timeline, Task}}." | pass | N82 | 2026-12-12 | |
+| Q8 | Light and dark, nightly | The tabs follow the theme | not run | | | light only, stable |
+
 ## N. Edit dates in the Timeline (N06c)
 
 Desktop app. `planner-project`: DateTime Start / End on #Task and #Milestone. `planner-desktop-2`: Date Start / End on

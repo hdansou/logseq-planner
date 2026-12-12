@@ -104,6 +104,8 @@ export interface Workspace {
    * one as the Saved views menu does; the surface switch shows the workspace. Queued; an error shows in the error bar.
    */
   openView(id: string): Promise<void>;
+  /** N82: like `openView` for a view that is not saved (a quick view's Open in Planner): that config, no saved view selected. */
+  openConfig(config: ViewConfig): Promise<void>;
   /**
    * The host switched to another graph (N04): back to the state of a first open (no tags, config, nodes, saved views,
    * error; no expanded or folded sets, no pending writes), kept: the surface, the panel's open state, Edit dates. Queued
@@ -1946,6 +1948,17 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
       s.surface = "workspace";
       await listViews();
       await openSaved(id);
+    }),
+    openConfig: (config) => run(async () => {
+      if (s.surface === "sidebar") deps.setSurface?.("workspace");
+      s.surface = "workspace";
+      await listViews();
+      const shown = withKnownTags(config, s.tags);
+      tagOf(shown); // throws before anything changes
+      s.popover = null;
+      s.config = shown;
+      s.viewId = null;
+      await loadData();
     }),
     idle: () => queue,
     config: () => s.config,
