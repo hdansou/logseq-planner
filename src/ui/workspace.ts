@@ -35,6 +35,7 @@ import { AGENDA_GROUP_PAGE, agendaAction } from "./agenda";
 import { KANBAN_CELL_PAGE, kanbanAction } from "./kanban";
 import { MATRIX_CELL_PAGE, matrixAction } from "./matrix";
 import { drawLinks, timelineAction, TRACK_PX } from "./timeline";
+import type { ViewData } from "./view-area";
 import { CALENDAR_TRAY_KEY, calendarLayoutOf, dateMoveOf, empty, matrixProps, kanbanLayout, matrixLayout, panelCount, readViewData, renderViewArea, timelineLayoutOf, viewData, type Now, type ViewAreaInput } from "./view-area";
 
 /** What a measurement ended with: the view was drawn, the data was unchanged, the redraw waited for the user, or it failed. */
@@ -82,6 +83,24 @@ export interface WorkspaceDeps {
    * surface, Edit dates or the view on screen changes. Absent, nothing is remembered.
    */
   prefs?: UiStore;
+  /** N87: the workspace runs in a Planner frame on a page: only `head`, the view's toolbar and the view are drawn. */
+  embed?: EmbedDeps;
+}
+
+/** N87: what a Planner frame on a page gives the workspace it runs. */
+export interface EmbedDeps {
+  /** The view the frame opens with (`open()`). */
+  config: ViewConfig;
+  /** The line above the view's toolbar (name, tags, chip, Open in Planner), for the config shown now. */
+  head(config: ViewConfig, view: ViewTags): string;
+  /** In place of the view's own empty state when the frame has its own (cut to nothing on its page, N81). */
+  empty?(view: ViewTags): string | null;
+  /** Cuts every read of the view's data (in context: to the page the frame is on). */
+  scope?(data: ViewData): Promise<ViewData>;
+  /** `data-action=open-in-planner`: the config shown now (its toolbar changes included). */
+  openInPlanner(config: ViewConfig): void;
+  /** After every draw (the frame sizes itself to what it shows). */
+  drawn?(): void;
 }
 
 export interface Workspace {
@@ -639,6 +658,16 @@ function renderFocusStrip(s: State): string {
     + `<button type="button" class="pl-ibtn" data-action="toggle-focus" data-focus-show aria-label="Show the controls" title="Show the controls">${icon("unfocus")}</button></div>`;
 }
 
+/** N87: the workspace in a Planner frame on a page: the frame's header, the error bar, the view's toolbar and the view. */
+function renderEmbed(s: State, now: () => Now, embed: EmbedDeps): string {
+  const view = s.config && s.tags.length ? validateViewConfig(s.config, s.tags) : undefined;
+  const own = view && !s.loading && !s.nodes.length ? embed.empty?.(view) ?? null : null;
+  const main = own ? { view: own, toolbar: "" } : renderView(s, view, now);
+  return `<div class="pl-ws pl-embed" data-embed>${s.config && view ? embed.head(s.config, view) : ""}${s.error ? errorBar(s.error) : ""}`
+    + `<div class="pl-view-toolbar" data-region="view-toolbar" data-toolbar-kind="${s.config?.kind ?? ""}">${main.toolbar}</div>`
+    + `<main class="pl-main" data-region="main"><div class="pl-view" data-region="view">${main.view}</div></main></div>`;
+}
+
 function renderWorkspace(s: State, now: () => Now): string {
   const view = s.config ? validateViewConfig(s.config, s.tags) : undefined;
   const error = s.error ? errorBar(s.error) : "";
@@ -667,7 +696,7 @@ function selectorOf(el: Element): string {
 }
 
 export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspace {
-  const s: State = { addedDays: ADDED_DAYS, loading: false, loadFailed: false, tags: [], config: null, nodes: [], tasks: [], titles: new Map(), views: [], viewId: null, viewDeleting: null, popover: null, error: null, folds: {}, tagFind: "",
+  const s: State = { addedDays: ADDED_DAYS, loading: false, loadFailed: false, tags: [], config: deps.embed?.config ?? null, nodes: [], tasks: [], titles: new Map(), views: [], viewId: null, viewDeleting: null, popover: null, error: null, folds: {}, tagFind: "",
     anchor: null, expanded: new Set(), collapsed: new Set(), weekStart: null, pending: new Map(), moveCard: null,
     agendaOpen: new Set(), agendaGroups: AGENDA_GROUP_PAGE, agendaOverdue: AGENDA_GROUP_PAGE, kbShown: new Map(), panelOpen: { wide: true, narrow: false }, narrow: false,
     canDock: deps.setSurface !== undefined, surface: "workspace", editDates: false, settingsOpen: false, focus: false, labelWidth: null, datePending: new Map() };
@@ -740,7 +769,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     const viewLeft = root.querySelector<HTMLElement>("[data-region=view]")?.scrollLeft ?? 0;
     const viewTop = root.querySelector<HTMLElement>("[data-region=view]")?.scrollTop ?? 0;
     drawnClock = clockOf(s.config, todayNow());
-    root.innerHTML = renderWorkspace(s, now);
+    root.innerHTML = deps.embed ? renderEmbed(s, now, deps.embed) : renderWorkspace(s, now);
     savePrefs();
     for (const [sel, open] of folds) {
       const d = root.querySelector<HTMLDetailsElement>(sel);
@@ -758,6 +787,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     const typed = field ? root.querySelector<HTMLInputElement>(field.sel) : null;
     if (typed && doc.activeElement === typed && field!.start !== null) typed.setSelectionRange(field!.start, field!.end);
     refreshWhenFree(); // a redraw that was waiting for a popover, a write or a drag
+    deps.embed?.drawn?.();
   };
 
   /**
@@ -827,10 +857,12 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
   };
 
   /** The current view's nodes, tasks and titles as the graph has them now (`tags` = the tags to read them with). */
-  const readData = (config: ViewConfig, tags: TagInfo[]) => readViewData(deps.dq, config, tags, deps.zone);
+  const readData = async (config: ViewConfig, tags: TagInfo[]) => scoped(await readViewData(deps.dq, config, tags, deps.zone));
+  /** N87: in a Planner frame, every read is cut by the frame (in context: to its page). */
+  const scoped = (data: ViewData) => (deps.embed?.scope ? deps.embed.scope(data) : Promise.resolve(data));
 
   /** Nodes, tasks and titles from rows already read (`tags` maps them; the titles lookup runs here). */
-  const fromRaw = (config: ViewConfig, tags: TagInfo[], raw: Awaited<ReturnType<typeof readRaw>>) => viewData(deps.dq, config, tags, raw, deps.zone);
+  const fromRaw = async (config: ViewConfig, tags: TagInfo[], raw: Awaited<ReturnType<typeof readRaw>>) => scoped(await viewData(deps.dq, config, tags, raw, deps.zone));
 
   /** Re-reads the current view's nodes and tasks from the graph, without the loading state (a Kanban move reloads this way). */
   async function fetchData() {
@@ -1184,6 +1216,9 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
       return void run(() => viewsWrite(() => deps.views.remove(d.viewDeleteConfirm!)), () => "[data-field=view-name]");
     }
     switch (d.action) {
+      case "open-in-planner":
+        if (s.config) deps.embed?.openInPlanner(s.config); // N87: a Planner frame on a page
+        return;
       case "close":
         s.popover = null;
         render();

@@ -26,6 +26,11 @@ export interface AppDeps {
   currentPagePath(): Promise<string | null>;
   /** N83: folded page panels by saved view id, in the plugin's settings (this device). */
   panelFolds: { get(): Record<string, true>; set(next: Record<string, true>): void };
+  /**
+   * N87: the channel to the Planner frames on pages: a `BroadcastChannel` of the plugin's origin, this load's token, and
+   * the plugin page's URL without its query (what a frame loads).
+   */
+  frameChannel(): { port: import("./frame-bridge").Port; channel: string; token: string; base: string };
   /** `logseq.provideStyle` with a key: the host keeps one `<style>` per key (N06b in-page blocks). */
   provideStyle(style: { key: string; style: string }): void;
   /** `logseq.Editor.registerSlashCommand` with a callback (the host clears the typed command first). */

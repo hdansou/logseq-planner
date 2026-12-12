@@ -4,6 +4,7 @@ import { isPropertyIdent, type Dq } from "./core/schema";
 import { weekStartFromHost } from "./core/layout-common";
 import type { HostDocument } from "./ui/host-keys";
 import { createStateStore, ensureHiddenProperty, type ConfigSdk, type PropertyType } from "./vendor/plugin-config";
+import type { Port } from "./frame-bridge";
 import { CONFIG_KEY, fenceJson, LEGACY_CONFIG_KEY, LEGACY_PAGE_TITLE, PAGE_TITLE, propertyText, STATE_KEY, unfenceJson } from "./storage";
 import type { GraphStateDeps, UiStateDeps } from "./ui-state";
 import type { AppDeps, ChangesSdk, DateWriteDeps, Frame, KanbanWriteDeps, StorageDeps, ViewBlock } from "./types";
@@ -124,6 +125,11 @@ export const appDeps = (): AppDeps => ({
     get: () => Object.fromEntries(Object.entries(storedFolds()).filter(([, v]) => v === true)) as Record<string, true>,
     // `updateSettings` deep-merges, so a key cannot be dropped: an opened panel is written as null (read as open).
     set: (next) => void logseq.updateSettings({ [PANEL_FOLDS_KEY]: { ...Object.fromEntries(Object.keys(storedFolds()).map((k) => [k, null])), ...next } }),
+  },
+  frameChannel: () => {
+    const channel = `planner-frames:${logseq.baseInfo.id}`;
+    const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+    return { port: new BroadcastChannel(channel) as unknown as Port, channel, token, base: location.href.split(/[?#]/)[0] };
   },
   // The typings say StyleString; the host takes `{ key, style }` too and keeps one <style> per key (LSPlugin.core.ts).
   provideStyle: (style) => void logseq.provideStyle(style as never),

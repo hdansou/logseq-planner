@@ -1,8 +1,10 @@
 import { assertPluginId, clampDockWidth, NO_DRAG_STYLE_KEY, noDragStyle, defaultDockWidth, DOCK_STYLE_KEY, dockFrame, dockHostStyle, HEADBAR, WORKSPACE_FRAME, workspaceFrame } from "./sdk";
 import { createViewStore } from "./storage";
-import { VIEW_KINDS, type ViewKind } from "./core/view-config";
+import type { ViewConfig } from "./core/view-config";
 import { createUiStore } from "./ui-state";
-import { createBlocks, MACRO_TEXT, OPEN_NODE, OPEN_QUICK, OPEN_VIEW, QUICK_KIND, QUICK_MACRO_TEXT } from "./ui/block";
+import { createBlocks, MACRO_TEXT, OPEN_VIEW, QUICK_MACRO_TEXT } from "./ui/block";
+import { serveBridge } from "./frame-bridge";
+import { createFrames, frameHandlers } from "./frames";
 import { blockStyle } from "./ui/block-style";
 import { createPagePanels, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
 import { createChanges, shareFeed } from "./ui/changes";
@@ -174,10 +176,13 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
   const views = createViewStore(deps.storage); // one store for the workspace and the in-page blocks
   const openNode = nodeOpener({ ...deps, hideMainUI: close }, () => surface === "sidebar");
   const workspace = createWorkspace(root, { dq: deps.dq, views, onClose: close, openNode, weekStart: deps.weekStart, kanban: deps.kanban, dates: deps.dates, timing, setSurface: host ? setSurface : undefined, prefs: createUiStore(deps.prefs, deps.graphState) });
-  // N06b: read-only views in pages, drawn into host slots; they redraw on graph changes whether Planner is shown or not.
-  const blocks = createBlocks({ dq: deps.dq, views, weekStart: deps.weekStart, provideUI: deps.provideUI, host, doc });
+  // N87: every view on a page is a Planner frame (src/frame.ts) talking to this frame over a BroadcastChannel.
+  const channel = deps.frameChannel();
+  const frames = createFrames({ ...channel, provideStyle: deps.provideStyle, capPx: () => Math.round((host?.defaultView?.innerHeight || 900) * 0.7) });
+  // N06b: views in pages, drawn into host slots; a slot is drawn again when what it shows changed.
+  const blocks = createBlocks({ dq: deps.dq, views, provideUI: deps.provideUI, host, frames });
   // N83: the panel on pages of a tag; drawn into the page itself, redrawn on route and graph changes.
-  const panels = createPagePanels({ dq: deps.dq, views, weekStart: deps.weekStart, provideUI: deps.providePageUI, doc, folds: deps.panelFolds });
+  const panels = createPagePanels({ dq: deps.dq, views, provideUI: deps.providePageUI, folds: deps.panelFolds, frames });
   // The first show loads the workspace; every later refresh is the quiet reload (src/ui/changes.ts decides when).
   let loaded = false;
   const refresh = () => (loaded ? workspace.refresh() : ((loaded = true), workspace.open()));
@@ -208,22 +213,15 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
     void workspace.openView(id);
   };
 
-  /** N82: Open in Planner on a quick view block: Planner in the workspace mode on that tag and kind, not saved. */
-  const openQuick = (uuid: string) => {
-    const config = blocks.quickConfig(uuid);
-    if (!config) throw new Error(`Planner: block ${uuid} is not a quick view`);
+  /** N87: Open in Planner in a frame on a page: the saved view it shows, else (a quick view) the config it shows now. */
+  const openFromFrame = ({ viewId, config }: { viewId: string | null; config: ViewConfig }) => {
+    if (viewId) return openView(viewId);
     if (surface === "sidebar") {
       surface = "workspace";
       stopDock();
     }
     open();
     void workspace.openConfig(config);
-  };
-
-  /** N82: a quick view's kind tab. */
-  const quickKind = (uuid: string, kind: string) => {
-    if (!(VIEW_KINDS as readonly string[]).includes(kind)) throw new Error(`Planner: unknown view kind ${kind}`);
-    void blocks.quickKind(uuid, kind as ViewKind);
   };
 
   /** The toolbar button: hides Planner while it is shown (the host header stays usable under it), else opens it. The palette command only opens. */
@@ -250,7 +248,19 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
     const feed = shareFeed(deps.changes.subscribe); // one DB.onChanged for the workspace and the blocks
     changes = createChanges({ subscribe: feed, later: deps.changes.later, refresh });
     // The blocks are always "visible": a pass with no block on screen reads nothing.
-    const blockChanges = createChanges({ subscribe: feed, later: deps.changes.later, refresh: () => Promise.all([blocks.refresh(), panels.refresh()]) });
+    const bridge = serveBridge(channel.port, channel.token, frameHandlers(frames, {
+      dq: deps.dq, weekStart: deps.weekStart, views: () => views.list(), kanban: deps.kanban, dates: deps.dates, theme: deps.theme,
+      openNode: (uuid, opts) => openNode(uuid, opts), openInPlanner: openFromFrame,
+    }));
+    // Every frame reloads its own data on a graph change; the blocks and panels are drawn again only where that changed.
+    const blockChanges = createChanges({ subscribe: feed, later: deps.changes.later, refresh: () => {
+      bridge.broadcast("changed");
+      return Promise.all([blocks.refresh(), panels.refresh()]);
+    } });
+    const offFrameTheme = [
+      deps.theme.onThemeModeChanged((e) => bridge.broadcast("themeMode", { mode: e.mode })),
+      deps.theme.onThemeChanged(() => bridge.broadcast("theme")),
+    ];
     blockChanges.setVisible(true);
     const offVisible = deps.changes.onVisibleChanged((shown) => ((visible = shown), changes?.setVisible(shown)));
     // N04: nothing of the old graph survives a switch: the workspace state, the views cache, the in-page slots. Shown, Planner
@@ -260,6 +270,7 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
       views.invalidate();
       blocks.reset();
       panels.reset();
+      frames.reset();
       void workspace.reset();
       changes?.invalidate();
     });
@@ -267,6 +278,9 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
     const offRoute = deps.onRouteChanged((path) => void panels.route(path));
     void deps.currentPagePath().then((path) => { if (path) void panels.route(path); }, () => {});
     deps.changes.onUnload(() => {
+      bridge.stop();
+      offFrameTheme.forEach((off) => off());
+      frames.reset();
       changes?.stop();
       blockChanges.stop();
       offRoute();
@@ -281,10 +295,7 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
     });
     deps.provideModel({
       [OPEN_HANDLER]: toggle,
-      [OPEN_NODE]: (e) => openNode(datasetValue(e, "uuid", "node uuid"), { sidebar: false }),
       [OPEN_VIEW]: (e) => openView(datasetValue(e, "viewId", "saved view id")),
-      [OPEN_QUICK]: (e) => openQuick(datasetValue(e, "uuid", "block uuid")),
-      [QUICK_KIND]: (e) => quickKind(datasetValue(e, "uuid", "block uuid"), datasetValue(e, "kind", "view kind")),
       [PANEL_FOLD]: (e) => void panels.fold(datasetValue(e, "viewId", "saved view id")),
     });
     deps.provideStyle({ key: "planner-block", style: blockStyle() });

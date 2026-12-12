@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 // N83: a Planner panel on every page of a tag. A saved view's "Show on pages of" tags; a page carrying one shows the
 // view above its blocks (provideUI into the page's top grid, CSS `order` puts it under the title), cut to that page as
-// In context (N81), open and foldable (the fold kept per view on this device).
+// In context (N81), open and foldable (the fold kept per view on this device). N87: its body is a Planner frame.
 // Fixture: #Project nodes Website relaunch (195), Archive cleanup (197), Mobile app (205), Acme rollout (200).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadTagInfos, type Dq } from "../core/schema";
 import { defaultViewConfig, serializeViewConfig, type ViewConfig } from "../core/view-config";
+import { createFrames } from "../frames";
 import { createViewStore } from "../storage";
 import type { TagInfo, ViewBlock } from "../types";
 import { OPEN_VIEW, SCOPE_QUERY } from "./block";
@@ -43,9 +44,11 @@ const saved = (uuid: string, name: string, config: ViewConfig): ViewBlock => ({ 
 function setup(blocks: ViewBlock[]) {
   let folds: Record<string, true> = {};
   const provideUI = vi.fn<PanelDeps["provideUI"]>();
+  const frames = createFrames({ base: "about:blank", token: "tok", channel: "ch", provideStyle: vi.fn(), capPx: () => 600 });
+  // The frame's markup as an <i> (happy-dom would try to load an <iframe>).
+  const shown = { ...frames, html: (...a: Parameters<typeof frames.html>) => frames.html(...a).replace(/^<iframe/, "<i").replace(/<\/iframe>$/, "</i>") };
   const deps: PanelDeps = {
-    dq: vi.fn(graphDq()), views: createViewStore(fakeStorage({ blocks })), weekStart: async () => 0, zone: () => -300,
-    today: () => "2026-10-03", time: () => "13:30", provideUI, doc: document,
+    dq: vi.fn(graphDq()), views: createViewStore(fakeStorage({ blocks })), provideUI, frames: shown,
     folds: { get: () => folds, set: (next) => void (folds = next) },
   };
   const panels = createPagePanels(deps);
@@ -55,7 +58,8 @@ function setup(blocks: ViewBlock[]) {
     el.innerHTML = ui.template;
     return { ui, el };
   };
-  return { panels, provideUI, last, deps, folds: () => folds };
+  const specOf = (el: Element) => frames.spec(el.querySelector<HTMLElement>("[data-planner-frame]")!.dataset.plannerFrame!);
+  return { panels, provideUI, last, deps, folds: () => folds, specOf, frames };
 }
 
 const onClients = (name: string, kind: ViewConfig["kind"] = "agenda"): ViewConfig =>
@@ -76,8 +80,8 @@ describe("routePage", () => {
 });
 
 describe("the panel on a page", () => {
-  it("a page with a tag a view shows on: the view above its blocks, open, cut to the page", async () => {
-    const { panels, last } = setup([saved("v-1", "Client work", onClients("Client work"))]);
+  it("a page with a tag a view shows on: the view above its blocks, open, its frame cut to the page", async () => {
+    const { panels, last, specOf } = setup([saved("v-1", "Client work", onClients("Client work"))]);
     await panels.route("/page/Project%20Atlas");
     const { ui, el } = last();
     expect([ui.key, ui.path]).toEqual([PANEL_KEY, PANEL_PATH]);
@@ -86,14 +90,11 @@ describe("the panel on a page", () => {
     const summary = panel.querySelector("summary")!;
     expect(summary.querySelector(".pl-block-name")!.textContent).toBe("Client work");
     expect(summary.querySelector(".pl-block-name")!.getAttribute("title")).toBe("Client work");
-    expect(summary.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4 nodes");
     expect(summary.getAttribute("data-on-click")).toBe(PANEL_FOLD);
     expect(summary.dataset.viewId).toBe("v-1");
     expect(summary.querySelector<HTMLElement>(`[data-on-click="${OPEN_VIEW}"]`)!.dataset.viewId).toBe("v-1");
-    const view = panel.querySelector(".pl-block-view")!.textContent!;
-    expect(view).toContain("Website relaunch");
-    expect(view).not.toContain("Mobile app");
-    expect(panel.querySelector("[draggable], [data-action], [data-kb-move]")).toBeNull();
+    const spec = specOf(panel.querySelector(".pl-block-view")!)!;
+    expect([spec.panel, spec.name, spec.viewId, spec.quick, spec.scope]).toEqual([true, "Client work", "v-1", false, { page: 900, uuid: "", title: "Project Atlas" }]);
   });
 
   it("by uuid too; several views in saved order; a view for another tag is left out", async () => {
@@ -106,30 +107,34 @@ describe("the panel on a page", () => {
     expect([...last().el.querySelectorAll<HTMLElement>("[data-planner-panel]")].map((d) => d.dataset.plannerPanel)).toEqual(["v-1", "v-3"]);
   });
 
-  it("nothing on a page without such a tag, on a route that is not a page, or after reset", async () => {
-    const { panels, last } = setup([saved("v-1", "Client work", onClients("Client work"))]);
+  it("nothing on a page without such a tag, on a route that is not a page, or after reset; the frames are forgotten", async () => {
+    const { panels, last, specOf, frames } = setup([saved("v-1", "Client work", onClients("Client work"))]);
     await panels.route("/page/notes");
     expect(last().ui.template).toBe("");
     await panels.route("/page/Project%20Atlas");
+    const id = last().el.querySelector<HTMLElement>("[data-planner-frame]")!.dataset.plannerFrame!;
+    expect(specOf(last().el)).not.toBeNull();
     await panels.route("/all-pages");
+    expect(frames.spec(id)).toBeNull();
     expect(last().ui.template).toBe("");
     await panels.route("/page/Project%20Atlas");
     panels.reset();
     expect(last().ui.template).toBe("");
   });
 
-  it("a fold is kept per view on this device without a redraw (the details toggles itself; focus stays); the next draw uses it", async () => {
+  it("a fold is kept per view on this device without a redraw (the details toggles itself; focus stays, the frame keeps its state); the next visit uses it", async () => {
     const { panels, last, folds, provideUI } = setup([saved("v-1", "Client work", onClients("Client work"))]);
     await panels.route("/page/Project%20Atlas");
     const drawn = provideUI.mock.calls.length;
     await panels.fold("v-1");
     expect(folds()).toEqual({ "v-1": true });
+    await panels.refresh(); // a graph change: the fold alone is no reason to draw (the frame would reload)
     expect(provideUI.mock.calls.length).toBe(drawn);
-    await panels.refresh();
+    await panels.route("/page/Project%20Atlas");
     expect(last().el.querySelector<HTMLDetailsElement>("details")!.open).toBe(false);
     await panels.fold("v-1");
     expect(folds()).toEqual({});
-    await panels.refresh();
+    await panels.route("/page/Project%20Atlas");
     expect(last().el.querySelector<HTMLDetailsElement>("details")!.open).toBe(true);
   });
 
@@ -150,20 +155,16 @@ describe("the panel on a page", () => {
     expect([...last().el.querySelectorAll<HTMLElement>("[data-planner-panel]")].map((d) => d.dataset.plannerPanel)).toEqual(["v-2"]);
   });
 
-  it("refresh redraws the page shown now (a graph change)", async () => {
-    const { panels, provideUI } = setup([saved("v-1", "Client work", onClients("Client work"))]);
+  it("a refresh draws the page again only when which views show, or how, changed (each frame reloads its own data)", async () => {
+    const { panels, provideUI, deps, last } = setup([saved("v-1", "Client work", onClients("Client work"))]);
     await panels.route("/page/Project%20Atlas");
     const before = provideUI.mock.calls.length;
     await panels.refresh();
+    expect(provideUI.mock.calls.length).toBe(before);
+    await deps.views.create("Client board", onClients("Client board", "kanban"));
+    await panels.refresh();
     expect(provideUI.mock.calls.length).toBe(before + 1);
-  });
-
-  it("a page nothing links yet says so", async () => {
-    const dq = graphDq();
-    const { panels, last, deps } = setup([saved("v-1", "Client work", onClients("Client work"))]);
-    (deps.dq as ReturnType<typeof vi.fn>).mockImplementation((async (q: string, ...inputs: unknown[]) => (q === SCOPE_QUERY ? [[900]] : dq(q, ...inputs))) as never);
-    await panels.route("/page/Project%20Atlas");
-    expect(last().el.querySelector("[data-planner-panel=v-1] .pl-block-view")!.textContent).toBe("No #Project nodes link “Project Atlas” yet. Link the page from one, or write one on it.");
+    expect(last().el.querySelectorAll("[data-planner-panel]").length).toBe(2);
   });
 });
 

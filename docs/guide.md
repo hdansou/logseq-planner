@@ -56,10 +56,10 @@ The place you chose is remembered per graph. The web app has no dock button: Pla
 
 ## A Planner view in a page
 
-![A saved Planner view drawn inside a page as a read-only block, with its Open in Planner button.](screenshots/in-page-block.png)
+![A saved Planner view drawn inside a page, with its Open in Planner button.](screenshots/in-page-block.png)
 
 
-Show a saved view inside any page, read-only:
+Show a saved view inside any page, and work in it there:
 
 1. Save the view in Planner (**Saved views** → **Save current view**).
 2. In a page, type `/Planner view` and press Enter. It inserts `{{renderer :planner, }}`.
@@ -69,7 +69,10 @@ Show a saved view inside any page, read-only:
 The name is matched exactly, then ignoring case; it may contain commas. An unknown name shows
 "No saved Planner view named “…”." and the names that exist. The block shows the view's name, its
 tags and an **Open in Planner** button (opens Planner on that view, in the workspace), then the
-view as Planner draws it, anchored on today. Click an item to open its node.
+view as Planner draws it, anchored on today, with its toolbar. Click an item to open its node (Shift+click: in the right
+sidebar). Drag cards, use their ⋯ menu, move Agenda and Calendar items, and turn on **Edit dates** on a Timeline, as in
+Planner: every change is written to the graph and read back. Toolbar changes (zoom, columns, swimlanes, sort) last until
+you leave the page; to keep them, **Open in Planner** and use **Update**.
 
 **In context or independent.** In Planner's settings bar, **In a page** decides what the view shows in a page.
 **Independent** (the default) shows the whole view everywhere. **In context** shows only what is about the page the
@@ -94,13 +97,10 @@ opens the view. Untick the tag to take it off those pages. A page that already h
 block only. **Save current view** saves a new view on no pages: tick its own tags. Each saved view needs its own name
 (any case).
 
-A Kanban in a page shows only the columns that hold a card, so a narrow block is not mostly empty columns.
-
-It is read-only: no toolbar, menus, filters, drag, Move menu, connectors or row toggles. Nested
-Timeline children are shown open, task rows folded; long Agenda and Kanban lists end in "N more".
-It redraws when the graph changes, whether Planner is open or not, and scrolls inside itself. Two
-blocks of the same view load it once. Its styles apply inside the block only. It works in the
-desktop and the web app.
+A view in a page is a small Planner of its own (a frame): it has no settings bar, filter panel or Saved views, which stay
+in Planner. It follows the graph's changes whether Planner is open or not, grows with what it shows up to 70% of the
+window's height and then scrolls inside itself. Enter on its controls works in a page too (Logseq takes Enter only from
+its own page). It works in the desktop and the web app.
 
 ## Choose a tag
 

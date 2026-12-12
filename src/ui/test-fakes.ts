@@ -430,3 +430,23 @@ export function fakeChangeFeed() {
     count: () => subs.size,
   };
 }
+
+/**
+ * N87: an in-memory `BroadcastChannel`: every port it opens gets every other port's messages (never its own), a
+ * structured clone, a microtask later, as the real one.
+ */
+export function memoryChannel(): () => import("../frame-bridge").Port {
+  const ports: Array<Set<(e: { data: unknown }) => void>> = [];
+  return () => {
+    const me = new Set<(e: { data: unknown }) => void>();
+    ports.push(me);
+    return {
+      postMessage: (data) => {
+        const copy = structuredClone(data);
+        for (const p of ports) if (p !== me) for (const l of p) queueMicrotask(() => l({ data: copy }));
+      },
+      addEventListener: (_t, cb) => void me.add(cb),
+      removeEventListener: (_t, cb) => void me.delete(cb),
+    };
+  };
+}

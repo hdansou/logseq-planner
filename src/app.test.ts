@@ -7,10 +7,11 @@ import tagsFixture from "./core/__fixtures__/tags.json";
 import propsFixture from "./core/__fixtures__/class-properties.json";
 import { TAG_PROPERTIES_QUERY, TAGS_QUERY } from "./core/schema";
 import { DEBOUNCE_MS } from "./ui/changes";
-import { MACRO_TEXT, OPEN_NODE, OPEN_QUICK, OPEN_VIEW, PAGE_OF_QUERY, QUICK_KIND, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
+import { MACRO_TEXT, OPEN_VIEW, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
+import { bridgeClient } from "./frame-bridge";
 import { PAGE_BY_NAME_QUERY, PAGE_MACROS_QUERY, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
 import { blockStyle } from "./ui/block-style";
-import { fakeChangeFeed, fakeClock, fakeStorage, fixtureDq } from "./ui/test-fakes";
+import { fakeChangeFeed, fakeClock, fakeStorage, fixtureDq, memoryChannel } from "./ui/test-fakes";
 import { buildTagInfos } from "./core/schema";
 import { defaultViewConfig, serializeViewConfig } from "./core/view-config";
 import type { ViewBlock } from "./types";
@@ -34,6 +35,9 @@ function fakeDeps() {
   /** N83: the route listeners the app registered, and the panel folds kept in settings. */
   const routes: Array<(path: string) => void> = [];
   let folds: Record<string, true> = {};
+  /** N87: the channel to the Planner frames; `frame()` is a frame's side of it (a test plays the frame). */
+  const openPort = memoryChannel();
+  const frame = () => bridgeClient(openPort(), "tok", 2000);
   const deps = {
     registerUIItem: vi.fn(),
     registerCommandPalette: vi.fn(),
@@ -88,11 +92,12 @@ function fakeDeps() {
     kanban: { upsertBlockProperty: async () => null, removeBlockProperty: async () => null, readChoice: async () => null },
     dates: { upsertBlockProperty: async () => null, removeBlockProperty: async () => null, createJournalPage: async () => null, readDate: async () => null },
     hostDocument: vi.fn((): HostDocument | null => null), // cross-origin unless a test gives it a host
+    frameChannel: vi.fn(() => ({ port: openPort(), channel: "ch", token: "tok", base: "about:blank" })),
     prefs: { graph: vi.fn(async () => "logseq_db_test"), read: vi.fn((): unknown => undefined), write: vi.fn((graph: string, prefs: UiPrefs) => void [graph, prefs]) },
     graphState: { read: vi.fn(async (): Promise<string | null> => null), write: vi.fn(async (_text: string) => {}) },
   } satisfies AppDeps;
   const flush = () => deferred.splice(0).forEach((fn) => fn());
-  return { deps, flush, clock, feed, visibility, unload, offs, slotted, graphChanged, routes };
+  return { deps, flush, clock, feed, visibility, unload, offs, slotted, graphChanged, routes, frame };
 }
 
 /** The model handler the toolbar button's `data-on-click` names. */
@@ -474,8 +479,9 @@ describe("live updates (T12)", () => {
     await new Promise((r) => setTimeout(r, 0)); // watchTheme registers, then reads the configs
     f.unload.forEach((cb) => cb());
     await new Promise((r) => setTimeout(r, 0));
-    expect(f.offs.mode).toHaveBeenCalledTimes(1);
-    expect(f.offs.theme).toHaveBeenCalledTimes(1);
+    // Each theme hook twice: the frame's own theme, and the one passed on to the Planner frames on pages (N87).
+    expect(f.offs.mode).toHaveBeenCalledTimes(2);
+    expect(f.offs.theme).toHaveBeenCalledTimes(2);
     expect(f.offs.visible).toHaveBeenCalledTimes(1);
   });
 
@@ -649,12 +655,12 @@ describe("sidebar surface beside the host's sidebar (N40)", () => {
     const d = docked();
     await opened(d);
     switchTo("sidebar");
-    modelOf(d.deps)[OPEN_NODE]({ dataset: { uuid: "u-1" } });
+    await d.frame().call("openNode", "u-1", { sidebar: false }); // a card opened in a Planner frame on the page (N87)
     expect(d.deps.openPage).toHaveBeenCalledWith("u-1");
     expect(d.deps.hideMainUI).not.toHaveBeenCalled();
     expect(d.lastStyle()).toBe(dockHostStyle("planner-test", 600, true));
     switchTo("workspace");
-    modelOf(d.deps)[OPEN_NODE]({ dataset: { uuid: "u-2" } });
+    await d.frame().call("openNode", "u-2", { sidebar: false });
     expect(d.deps.hideMainUI).toHaveBeenCalledTimes(1);
   });
 
@@ -966,7 +972,7 @@ describe("in-page block (N06b)", () => {
       const f = withPanelView();
       expect(f.deps.provideStyle).toHaveBeenCalledWith({ key: "planner-page-panel", style: panelStyle() });
       f.routes.forEach((cb) => cb("/page/atlas"));
-      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("Only Atlas · 1 of"));
+      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("<iframe"));
       expect(f.lastPanel()?.key).toBe(PANEL_KEY);
       f.routes.forEach((cb) => cb("/all-pages"));
       await vi.waitFor(() => expect(f.lastPanel()?.template).toBe(""));
@@ -988,14 +994,18 @@ describe("in-page block (N06b)", () => {
       await vi.waitFor(() => expect(f.deps.panelFolds.set).toHaveBeenCalledWith({ v1: true }));
     });
 
-    it("a graph change clears the panel; a graph edit redraws it", async () => {
+    it("a graph edit tells the panel's frame to reload (the panel itself is not drawn again); a graph change clears it", async () => {
       const f = withPanelView();
+      const frame = f.frame();
+      const changed = vi.fn();
+      frame.on("changed", changed);
       f.routes.forEach((cb) => cb("/page/atlas"));
-      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("Only Atlas"));
+      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("<iframe"));
       const n = f.panelCalls().length;
       f.feed.fire();
       f.clock.advance(DEBOUNCE_MS);
-      await vi.waitFor(() => expect(f.panelCalls().length).toBeGreaterThan(n));
+      await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+      expect(f.panelCalls().length).toBe(n);
       f.graphChanged.forEach((cb) => cb());
       expect(f.lastPanel()?.template).toBe("");
     });
@@ -1010,31 +1020,32 @@ describe("in-page block (N06b)", () => {
     expect(QUICK_MACRO_TEXT).toBe("{{renderer :planner, kanban, Task}}");
   });
 
-  it("N82: a kind tab redraws that quick view block in the new kind; an unknown kind throws", async () => {
+  it("N87: Open in Planner in a quick view's frame shows Planner on the config the frame shows, no saved view selected", async () => {
     const f = withView();
-    const UUID = "6a000000-0000-4000-8000-0000000000aa";
-    const base = fixtureDq();
-    f.deps.dq.mockImplementation((async (q: string, ...inputs: unknown[]) =>
-      q === PAGE_OF_QUERY ? [[900, "Project Atlas"]] : q === SCOPE_QUERY ? [[900], [195]] : q === PAGE_MACROS_QUERY ? [] : base(q, ...inputs)) as never);
-    f.slotted.forEach((cb) => cb({ slot: "slot__q", payload: { arguments: [":planner", "agenda", "Project"], uuid: UUID } }));
-    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(1));
-    expect(f.deps.provideUI.mock.calls[0][0].template).toContain('data-view-kind="agenda"');
-    modelOf(f.deps)[QUICK_KIND]({ dataset: { uuid: UUID, kind: "kanban" } });
-    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(2));
-    expect(f.deps.provideUI.mock.calls[1][0].template).toContain('data-view-kind="kanban"');
-    expect(() => modelOf(f.deps)[QUICK_KIND]({ dataset: { uuid: UUID, kind: "gantt" } })).toThrow(/kind/);
-  });
-
-  it("N82: Open in Planner on a quick view shows Planner on that tag and kind, no saved view selected", async () => {
-    const f = withView();
-    f.slot("slot__q", [":planner", "agenda", "Project"]);
-    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(1));
-    modelOf(f.deps)[OPEN_QUICK]({ dataset: { uuid: "block-slot__q" } });
+    f.flush();
+    const config = defaultViewConfig(fixtureProject(), "agenda");
+    await f.frame().call("openInPlanner", { viewId: null, config });
     expect(f.deps.showMainUI).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(root.querySelector("[data-view-kind=agenda]")!.getAttribute("aria-pressed")).toBe("true"));
     expect(root.querySelector("[data-control=tag]")!.textContent).toContain("#Project");
     expect(root.querySelector("[data-control=saved-views]")!.getAttribute("aria-label")).toBe("Saved views: None");
-    expect(() => modelOf(f.deps)[OPEN_QUICK]({ dataset: { uuid: "not-a-quick-block" } })).toThrow(/quick view/);
+  });
+
+  it("N87: Open in Planner in a saved view's frame shows Planner on that saved view", async () => {
+    const f = withView();
+    await f.frame().call("openInPlanner", { viewId: "v1", config: defaultViewConfig(fixtureProject(), "agenda") });
+    await vi.waitFor(() => expect(root.querySelector("[data-control=saved-views]")!.getAttribute("aria-label")).toContain("Roadmap"));
+  });
+
+  it("N87: a frame asks for what it shows, and reads the graph through the app", async () => {
+    const f = withView();
+    f.slot("slot__a");
+    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(1));
+    const id = /data-planner-frame="([^"]+)"/.exec(f.deps.provideUI.mock.calls[0][0].template)![1];
+    const frame = f.frame();
+    expect(await frame.call("spec", id)).toMatchObject({ name: "Roadmap", viewId: "v1", quick: false });
+    expect(await frame.call("dq", TAGS_QUERY)).toEqual(await fixtureDq()(TAGS_QUERY));
+    await expect(frame.call("spec", "f999")).rejects.toThrow("no longer on the page");
   });
 
   it("the slash command inserts the macro at the caret, for the user to type the view's name", () => {
@@ -1053,28 +1064,33 @@ describe("in-page block (N06b)", () => {
     const [ui] = f.deps.provideUI.mock.calls[0];
     expect(ui).toMatchObject({ key: "planner-block-slot__a", slot: "slot__a", reset: true });
     expect(ui.template).toContain('data-view-kind="timeline"');
+    expect(ui.template).toContain("<iframe");
     expect(f.deps.showMainUI).not.toHaveBeenCalled();
   });
 
-  it("a graph change redraws the blocks while Planner is hidden, through the one DB.onChanged subscription", async () => {
+  it("a graph change tells the frames to reload while Planner is hidden, through the one DB.onChanged subscription; the block is not drawn again", async () => {
     const f = withView();
     expect(f.feed.count()).toBe(1); // the workspace and the blocks share it
+    const changed = vi.fn();
+    f.frame().on("changed", changed);
     f.slot("slot__a");
     await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(1));
     f.feed.fire();
     f.clock.advance(DEBOUNCE_MS);
-    await vi.waitFor(() => expect(f.deps.provideUI).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(f.deps.provideUI).toHaveBeenCalledTimes(1);
   });
 
-  it("a click on an item opens the node (plain open, Planner hidden)", () => {
+  it("a card opened in a frame opens the node (plain open, Planner hidden); Shift opens it in the sidebar", async () => {
     const f = fakeDeps();
     registerApp(f.deps, root);
     f.flush();
-    modelOf(f.deps)[OPEN_NODE]({ dataset: { uuid: "u-1" } });
+    await f.frame().call("openNode", "u-1", { sidebar: false });
     expect(f.deps.openPage).toHaveBeenCalledWith("u-1");
     expect(f.deps.openInSidebar).not.toHaveBeenCalled();
     expect(f.deps.hideMainUI).toHaveBeenCalledTimes(1);
-    expect(() => modelOf(f.deps)[OPEN_NODE]({ dataset: {} })).toThrow(/uuid/);
+    await f.frame().call("openNode", "u-2", { sidebar: true });
+    expect(f.deps.openInSidebar).toHaveBeenCalledWith("u-2");
   });
 
   it("Open in Planner shows Planner with that saved view selected", async () => {

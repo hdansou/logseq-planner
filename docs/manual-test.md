@@ -475,6 +475,19 @@ Security review of the branch's code (agent, no live app) and a careless-user pa
 | T8 | Save current view as "dup VIEW" (a "Dup view" exists) | Refused: "A saved view named “Dup view” already exists…" | pass | N86 | 2026-12-12 | |
 | T9 | From a view on #Client Project pages, Save current view "Variant N86" | Saved on no pages; no new panel | pass | N86 | 2026-12-12 | |
 
+## U. A Planner frame on a page (N87)
+
+Stable app 2.0.2, graph `planner-pages-demo`, uncommitted N87 build (2026-12-12).
+
+| Id | Steps | Expected | Result | Build | Date | Notes |
+|---|---|---|---|---|---|---|
+| U1 | Website Relaunch (two panels: a Kanban and an Agenda) | Each a frame with its chip and toolbar; 7 draggable cards, 6 agenda entries; no console error | pass | N87 | 2026-12-12 | |
+| U2 | ⋯ on "Accessibility audit" → Todo | Written (status Todo read back in the host); card in Todo | pass | N87 | 2026-12-12 | Playwright click in the frame |
+| U3 | Drag the same card to Backlog with a real mouse | Written (Backlog); card in Backlog; no error bar | pass | N87 | 2026-12-12 | `drag.swift` |
+| U4 | Q1 Hiring, Mobile App v2, Dashboard (blocks: saved, quick, independent) | Frames sized to their view (300–490 px), the host's font | pass | N87 | 2026-12-12 | |
+| U5 | Quick view: Timeline tab, then Calendar; Enter on the Agenda tab | Kind switches in the frame (8 timeline rows), Enter works there | pass | N87 | 2026-12-12 | |
+| U6 | Dark mode, then light | Frames follow (`html.dark`, dark cards), and back | pass | N87 | 2026-12-12 | |
+
 ## N. Edit dates in the Timeline (N06c)
 
 Desktop app. `planner-project`: DateTime Start / End on #Task and #Milestone. `planner-desktop-2`: Date Start / End on

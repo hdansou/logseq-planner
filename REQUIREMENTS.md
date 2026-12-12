@@ -110,18 +110,19 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   app's frame cannot read the host document, so the switch is not shown there. Inside the frame nothing changes: the
   header stays one row, and under 640 px the panel is a drawer.
 - **In-page block** (N06b). A block `{{renderer :planner, <saved view name>}}` (slash command
-  **Planner view**) shows a read-only picture of that saved view inside the page: a header (the
+  **Planner view**) shows that saved view inside the page: a header (the
   view's name, its tags "#A + #B", an **Open in Planner** button that opens Planner in the
   workspace on that view) and the same view the workspace draws (Timeline with its zoom, arrange
   and nesting; Calendar; Agenda; Kanban with its hidden columns and swimlanes), anchored on today.
   The name is matched exactly first, then ignoring case; an unknown name shows a message with the
   saved views' names (or "Save a view in Planner first."), an unreadable view its error. A click
-  on an item opens the node (no Shift). The block redraws when the graph changes, whether Planner
-  is shown or not, and scrolls inside itself (at most 70% of the window's height). The block does
-  **not** have: the view toolbar (navigation, zoom, layout, sort), menus, popovers, filters, the
-  panel, drag, the Kanban Move menu, Timeline connectors or row toggles (nested children are open,
-  task rows folded), "Show more" (it reads "N more"). Its styles are scoped to the block; works in
-  the desktop and the web app.
+  on an item opens the node (Shift: in the right sidebar). The block follows the graph's changes, whether Planner
+  is shown or not, and grows with what it shows up to 70% of the window's height, then scrolls inside itself.
+  **Editable** (N87): the block is a Planner frame (Planner's own page inside the page; Logseq passes a page no drag
+  events), so the view works as in Planner: its toolbar (navigation, zoom, layout, columns, swimlanes, sort; changes last
+  until the page is left, the saved view changes only through Update in Planner), drag, the Kanban and Matrix Move menus,
+  Calendar and Agenda moves, Edit dates on the Timeline, connectors and row toggles, "Show more". Not in a page: the
+  settings bar, the filter panel, Saved views. Works in the desktop and the web app.
 - **In context or independent** (N81). A saved view's **In a page** setting (settings bar, saved with the view):
   **Independent** (the default) shows the whole view in every block; **In context** shows, in each block, only the nodes
   that link the page the block is on (inline link, tag or node property), sit on it, or are it, with the tasks linked to
@@ -134,12 +135,12 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   this block for the session; the macro's kind is the lasting one) and **Open in Planner** (opens Planner on that tag and
   kind, not saved). A saved view whose name equals the whole macro text wins. A missing or unknown tag shows how to write
   the macro.
-- **Fits a page** (N84). In context, titles leave out the page's own link (every card there has it). A Kanban in a block
-  or a page panel shows only the columns and swimlanes that hold a card.
+- **Fits a page** (N84). In context, titles leave out the page's own link (every card there has it). (N87: a Kanban in a
+  page shows every column again, as in Planner, so a card can be dragged into an empty one.)
 - **Panel on pages of a tag** (N83). A saved view's **Show on pages of** (settings bar, your own tags, saved with the
   view): every page carrying a ticked tag shows the view above its blocks, under the title, with only what is about that
   page (as In context) and the "Only <page> · N of M" chip; no macro to paste, nothing written into those pages. Several
-  views on one tag show in saved-view order. Read-only like the in-page block; its header folds it (kept per view on this
+  views on one tag show in saved-view order. Editable like the in-page block (N87); its header folds it (kept per view on this
   device) and has **Open in Planner**. Main area only (not the right sidebar). Redrawn on every page change and graph
   change.
 - **Other docked plugins.** In the Sidebar surface Planner docks to the left of any other plugin's frame on the window's
