@@ -122,6 +122,11 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   panel, drag, the Kanban Move menu, Timeline connectors or row toggles (nested children are open,
   task rows folded), "Show more" (it reads "N more"). Its styles are scoped to the block; works in
   the desktop and the web app.
+- **In context or independent** (N81). A saved view's **In a page** setting (settings bar, saved with the view):
+  **Independent** (the default) shows the whole view in every block; **In context** shows, in each block, only the nodes
+  that link the page the block is on (inline link, tag or node property), sit on it, or are it, with the tasks linked to
+  them; the header adds "Only <page> · N of M" (M = the view's nodes). A project page can then show its own part of one
+  shared view. The workspace has no page and always shows the whole view.
 - **Other docked plugins.** In the Sidebar surface Planner docks to the left of any other plugin's frame on the window's
   right edge (e.g. Outline Canvas) and reserves both strips; it follows that frame showing, resizing and hiding.
 - **Click** opens the node in the main area and hides Planner, except in the Sidebar surface

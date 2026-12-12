@@ -4,13 +4,13 @@
 // model handler (`OPEN_NODE`, `OPEN_VIEW`). `createBlocks` keeps the live slots and redraws them on graph changes.
 import { loadTagInfos, tagsTitle, type Dq, type ViewTags } from "../core/schema";
 import type { ZoneOffset } from "../core/normalize";
-import { validateViewConfig, withKnownTags } from "../core/view-config";
+import { validateViewConfig, withKnownTags, type ViewConfig } from "../core/view-config";
 import type { ListedView, SavedView, ViewStore } from "../storage";
 import type { MacroSlotEvent, TagInfo } from "../types";
 import { BLOCK_CLASS } from "./block-style";
 import type { HostDocument } from "./host-keys";
 import { esc, errorText } from "./html";
-import { blockSession, readViewData, renderViewArea, type Now } from "./view-area";
+import { blockSession, readViewData, renderViewArea, type Now, type ViewData } from "./view-area";
 import { localTime, localToday } from "./workspace";
 
 /** The renderer macro's first argument. */
@@ -31,6 +31,49 @@ export const MAX_BLIND_SLOTS = 20;
 export function macroViewName(args: readonly string[]): string | null {
   if (args[0]?.trim() !== MACRO) return null;
   return args.slice(1).join(", ").trim();
+}
+
+/** N81: the page a block is on: `[id title]`, by a `#uuid` input. */
+export const PAGE_OF_QUERY = `[:find ?p ?title
+          :in $ ?u
+          :where [?blk :block/uuid ?u] [?blk :block/page ?p] [?p :block/title ?title]]`;
+
+/**
+ * N81 in context: what a view block keeps: blocks that reference the page (inline link, tag or node property), blocks on the page, and
+ * the page itself (a page that is a node of the view, e.g. a #Project page). The page's id as a number input.
+ */
+export const SCOPE_QUERY = `[:find ?b
+          :in $ ?p
+          :where (or [?b :block/refs ?p] [?b :block/page ?p] [(identity ?p) ?b])]`;
+
+export interface PageScope {
+  title: string;
+  ids: ReadonlySet<number>;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** N81: what the page the block `uuid` is on keeps in context; null when the block or its page is not found. */
+export async function loadPageScope(dq: Dq, uuid: string): Promise<PageScope | null> {
+  if (!UUID_RE.test(uuid)) return null;
+  const page = (await dq(PAGE_OF_QUERY, `#uuid "${uuid}"`)) as [number, string][];
+  if (!page.length) return null;
+  const [id, title] = page[0];
+  const rows = (await dq(SCOPE_QUERY, id)) as [number][];
+  return { title, ids: new Set(rows.map((r) => r[0])) };
+}
+
+/**
+ * N81: the view's data in context: the nodes in it, their links to other kept nodes, and the tasks linked to a kept
+ * node (their node ids cut to the kept ones). Titles stay (they only resolve refs).
+ */
+export function scopeData(data: ViewData, ids: ReadonlySet<number>): ViewData {
+  const nodes = data.nodes.filter((n) => ids.has(n.id));
+  const kept = new Set(nodes.map((n) => n.id));
+  const tasks = data.tasks
+    .map((t) => ({ ...t, nodeIds: t.nodeIds.filter((id) => kept.has(id)) }))
+    .filter((t) => t.nodeIds.length > 0);
+  return { ...data, nodes: nodes.map((n) => ({ ...n, links: n.links.filter((id) => kept.has(id)) })), tasks };
 }
 
 /** The saved view named `name`: the exact name first, then ignoring case; null when none matches. */
@@ -95,8 +138,9 @@ export function readOnly(html: string, doc: Document): string {
 }
 
 /** A saved view's block: the header (name, tags, Open in Planner) and the read-only view. */
-export function viewBlock(saved: SavedView, view: ViewTags, viewHtml: string, doc: Document): string {
-  const head = `<div class="pl-block-head"><b class="pl-block-name">${esc(saved.name)}</b><span class="pl-block-tags">${esc(tagsTitle(view.tags))}</span>`
+export function viewBlock(saved: SavedView, view: ViewTags, viewHtml: string, doc: Document, scope?: { title: string; shown: number; total: number }): string {
+  const chip = scope ? `<span class="pl-block-scope" data-planner-scope>Only ${esc(scope.title)} · ${scope.shown} of ${scope.total}</span>` : "";
+  const head = `<div class="pl-block-head"><b class="pl-block-name">${esc(saved.name)}</b><span class="pl-block-tags">${esc(tagsTitle(view.tags))}</span>${chip}`
     + `<button type="button" class="pl-btn" data-on-click="${OPEN_VIEW}" data-view-id="${esc(saved.id)}">Open in Planner</button></div>`;
   return root(` data-view-kind="${saved.config.kind}"`, head + `<div class="pl-block-view">${readOnly(viewHtml, doc)}</div>`);
 }
@@ -154,14 +198,34 @@ export function createBlocks(deps: BlockDeps): Blocks {
     for (const slot of [...registry.keys()]) if (!host.querySelector(`#${CSS.escape(slot)}`)) registry.delete(slot);
   };
 
-  /** One saved view's block HTML; any failure becomes the block's message. */
-  async function draw(saved: SavedView, tags: TagInfo[], now: Now): Promise<string> {
+  type Loaded = { config: ViewConfig; view: ViewTags; data: ViewData } | { error: string };
+
+  /** One saved view's data, loaded once per pass however many blocks show it; a failure becomes its message. */
+  async function load(saved: SavedView, tags: TagInfo[]): Promise<Loaded> {
     try {
       const config = withKnownTags(saved.config, tags);
       const view = validateViewConfig(config, tags);
-      const data = await readViewData(deps.dq, config, tags, deps.zone);
+      return { config, view, data: await readViewData(deps.dq, config, tags, deps.zone) };
+    } catch (e) {
+      return { error: message(e) };
+    }
+  }
+
+  /** One block's HTML: the loaded view, cut to the block's page when the view is in context (N81). */
+  async function draw(saved: SavedView, loaded: Loaded, tags: TagInfo[], now: Now, slot: { uuid: string }): Promise<string> {
+    if ("error" in loaded) return failedViewBlock(saved.name, loaded.error);
+    try {
+      const { config, view } = loaded;
+      let data = loaded.data;
+      let scope: { title: string; shown: number; total: number } | undefined;
+      if (config.context === "page") {
+        const page = await loadPageScope(deps.dq, slot.uuid);
+        if (!page) return failedViewBlock(saved.name, "the page this block is on was not found");
+        data = scopeData(loaded.data, page.ids);
+        scope = { title: page.title, shown: data.nodes.length, total: loaded.data.nodes.length };
+      }
       const area = renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now);
-      return viewBlock(saved, view, area.view, deps.doc);
+      return viewBlock(saved, view, area.view, deps.doc, scope);
     } catch (e) {
       return failedViewBlock(saved.name, message(e));
     }
@@ -182,13 +246,13 @@ export function createBlocks(deps: BlockDeps): Blocks {
       const html = messageBlock(`Planner could not load: ${esc(message(e))}`);
       return targets.forEach((s) => show(s, html));
     }
-    const loads = new Map<string, Promise<string>>(); // by saved view id: one load per view per pass
+    const loads = new Map<string, Promise<Loaded>>(); // by saved view id: one load per view per pass
     await Promise.all(targets.map(async (slot) => {
-      const name = registry.get(slot)!.name;
-      const found = findView(views, name);
-      const html = !found ? unknownViewBlock(name, views)
+      const entry = registry.get(slot)!;
+      const found = findView(views, entry.name);
+      const html = !found ? unknownViewBlock(entry.name, views)
         : "invalid" in found ? failedViewBlock(found.name, found.invalid)
-        : await (loads.get(found.id) ?? loads.set(found.id, draw(found, tags, now)).get(found.id)!);
+        : await draw(found, await (loads.get(found.id) ?? loads.set(found.id, load(found, tags)).get(found.id)!), tags, now, entry);
       if (registry.has(slot)) show(slot, html);
     }));
   }

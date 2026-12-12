@@ -572,6 +572,29 @@ describe("Added and Find (N73)", () => {
   });
 });
 
+describe("In context or independent (N81)", () => {
+  const p = tag("Project");
+
+  it("a new view is independent: no context key", () => {
+    expect("context" in defaultViewConfig(p, "kanban")).toBe(false);
+  });
+
+  it("\"page\" is saved with a view and read back on every kind; any other value is refused", () => {
+    for (const kind of ["timeline", "calendar", "agenda", "kanban", "matrix"] as const) {
+      const c = { ...defaultViewConfig(p, kind), context: "page" } as ViewConfig;
+      expect(parseViewConfig(serializeViewConfig(c))).toEqual(c);
+    }
+    for (const context of ["here", true, null, 1]) {
+      expect(() => validateViewConfig({ ...defaultViewConfig(p), context } as never, tags)).toThrow(/context must be "page"/);
+    }
+  });
+
+  it("ticking another tag keeps it", () => {
+    const c = { ...defaultViewConfig(p), context: "page" } as ViewConfig;
+    expect(withTags(c, [p, tag("Meeting")]).context).toBe("page");
+  });
+});
+
 describe("Matrix Show (N75)", () => {
   const p = tag("Project");
   it("hidden values are saved per property and read back; a wrong shape is refused", () => {

@@ -57,6 +57,11 @@ interface CommonConfig {
   added?: Added;
   /** N73 Find: only what has every word in its title; absent or blank = off. */
   find?: string;
+  /**
+   * N81 In a page: "page" = in context, a Planner view block shows only what links the page it is on, sits on it, or is
+   * it; absent = independent (the whole view). The workspace has no page and shows the whole view either way.
+   */
+  context?: "page";
 }
 
 export type ViewConfig = CommonConfig &
@@ -272,6 +277,7 @@ export function checkViewConfigShape(config: unknown): asserts config is ViewCon
   if ("dependsOn" in config) stringOrNull("dependsOn", config.dependsOn);
   if ("added" in config && parseAdded(config.added) === undefined) throw invalid(`added must be "today" or a whole number of days from 1 to 365, got ${JSON.stringify(config.added)}`);
   if ("find" in config && typeof config.find !== "string") throw invalid("find must be text");
+  if ("context" in config && config.context !== "page") throw invalid(`context must be "page" when set, got ${JSON.stringify(config.context)}`);
   switch (config.kind) {
     case "timeline":
       oneOf("timeline zoom", ZOOMS, config.zoom);

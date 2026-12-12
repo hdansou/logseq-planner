@@ -71,6 +71,13 @@ The name is matched exactly, then ignoring case; it may contain commas. An unkno
 tags and an **Open in Planner** button (opens Planner on that view, in the workspace), then the
 view as Planner draws it, anchored on today. Click an item to open its node.
 
+**In context or independent.** In Planner's settings bar, **In a page** decides what the view shows in a page.
+**Independent** (the default) shows the whole view everywhere. **In context** shows only what is about the page the
+block is on: nodes that link the page (an inline link, a tag or a node property), blocks written on it, and the page
+itself when it is a node of the view, with their tasks. The header then reads "Only Project Atlas · 5 of 8". Save one
+view in context, for example a #Task Kanban, and put it on every project page: each page shows its own tasks. In
+Planner itself the setting changes nothing.
+
 It is read-only: no toolbar, menus, filters, drag, Move menu, connectors or row toggles. Nested
 Timeline children are shown open, task rows folded; long Agenda and Kanban lists end in "N more".
 It redraws when the graph changes, whether Planner is open or not, and scrolls inside itself. Two

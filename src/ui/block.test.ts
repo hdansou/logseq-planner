@@ -5,7 +5,7 @@ import { defaultViewConfig, serializeViewConfig, type ViewConfig, type ViewKind 
 import { createViewStore, type ListedView } from "../storage";
 import type { TagInfo, ViewBlock } from "../types";
 import {
-  createBlocks, failedViewBlock, findView, macroViewName, MAX_BLIND_SLOTS, OPEN_NODE, OPEN_VIEW, readOnly, unknownViewBlock, type BlockDeps,
+  createBlocks, failedViewBlock, findView, loadPageScope, macroViewName, PAGE_OF_QUERY, SCOPE_QUERY, scopeData, MAX_BLIND_SLOTS, OPEN_NODE, OPEN_VIEW, readOnly, unknownViewBlock, type BlockDeps,
 } from "./block";
 import { fakeStorage, fixtureDq } from "./test-fakes";
 
@@ -232,6 +232,79 @@ describe("createBlocks: a saved view in a page", () => {
     };
     const { slot } = setup({ blocks: [saved("v-1", "Roadmap", defaultViewConfig(tag("Project")))], dq });
     expect((await slot("slot__a", [":planner", "Roadmap"])).textContent).toBe("Planner could not load: worker gone");
+  });
+});
+
+describe("in context (N81)", () => {
+  const BLOCK = "6a000000-0000-4000-8000-0000000000aa";
+  /** fixtureDq plus the two scope queries: the block sits on page 900 "Project Atlas", which `refs` refer to. */
+  const scopedDq = (refs: number[]): Dq => async (q, ...inputs) => {
+    if (q === PAGE_OF_QUERY) return inputs[0] === `#uuid "${BLOCK}"` ? [[900, "Project Atlas"]] : [];
+    if (q === SCOPE_QUERY) return inputs[0] === 900 ? [[900], ...refs.map((id) => [id])] : [];
+    return fixtureDq()(q, ...inputs);
+  };
+
+  it("loadPageScope: the page's title and the ids in scope (the page too); an unknown or malformed uuid is null", async () => {
+    const dq = scopedDq([195]);
+    expect(await loadPageScope(dq, BLOCK)).toEqual({ title: "Project Atlas", ids: new Set([900, 195]) });
+    expect(await loadPageScope(dq, "6a000000-0000-4000-8000-0000000000bb")).toBeNull();
+    const spy = vi.fn(dq);
+    expect(await loadPageScope(spy, "not a uuid\"]")).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("scopeData keeps the nodes in scope, their tasks, and cuts links and task node ids to them", () => {
+    const node = (id: number, links: number[] = []) => ({ id, links }) as never;
+    const task = (id: number, nodeIds: number[]) => ({ id, nodeIds }) as never;
+    const out = scopeData({ nodes: [node(1, [2]), node(2), node(3, [1])], tasks: [task(10, [1, 2]), task(11, [2]), task(12, [3, 1])], titles: new Map() }, new Set([1, 3]));
+    expect(out.nodes.map((n) => [n.id, n.links])).toEqual([[1, []], [3, [1]]]);
+    expect(out.tasks.map((t) => [t.id, t.nodeIds])).toEqual([[10, [1]], [12, [3, 1]]]);
+  });
+
+  const inContext = (config: ViewConfig): ViewConfig => ({ ...config, context: "page" });
+
+  it("a view in context shows only the nodes that reference the block's page, with a chip naming the page and the count", async () => {
+    const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "agenda")))], dq: scopedDq([195, 200]) });
+    const el = await slot("slot__a", [":planner", "Projects"], BLOCK);
+    expect(el.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 2 of 4");
+    const text = el.querySelector(".pl-block-view")!.textContent!;
+    expect(text).toContain("Website relaunch");
+    expect(text).toContain("Acme rollout");
+    expect(text).not.toContain("Mobile app");
+    expect(text).not.toContain("Wireframes"); // a task of a node out of scope
+  });
+
+  it("an independent view beside it shows every node and no chip, and asks nothing about the page", async () => {
+    const t = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "agenda"))), saved("v-2", "All projects", defaultViewConfig(tag("Project"), "agenda"))], dq: scopedDq([195]) });
+    const scoped = await t.slot("slot__a", [":planner", "Projects"], BLOCK);
+    t.dq.mockClear();
+    const plain = await t.slot("slot__b", [":planner", "All projects"], BLOCK);
+    expect(t.dq.mock.calls.some(([q]) => q === PAGE_OF_QUERY || q === SCOPE_QUERY)).toBe(false);
+    expect(scoped.querySelector(".pl-block-view")!.textContent).not.toContain("Mobile app");
+    expect(plain.querySelector(".pl-block-view")!.textContent).toContain("Mobile app");
+    expect(plain.querySelector("[data-planner-scope]")).toBeNull();
+  });
+
+  it("two blocks of one view in context on two pages: one load of the view, each cut to its own page", async () => {
+    const OTHER = "6a000000-0000-4000-8000-0000000000cc";
+    const base = scopedDq([195]);
+    const dq: Dq = async (q, ...inputs) => {
+      if (q === PAGE_OF_QUERY && inputs[0] === `#uuid "${OTHER}"`) return [[901, "Project Borealis"]];
+      if (q === SCOPE_QUERY && inputs[0] === 901) return [[901], [205]];
+      return base(q, ...inputs);
+    };
+    const t = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"), "agenda")))], dq });
+    const a = await t.slot("slot__a", [":planner", "Projects"], BLOCK);
+    const b = await t.slot("slot__b", [":planner", "Projects"], OTHER);
+    expect(a.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Atlas · 1 of 4");
+    expect(b.querySelector("[data-planner-scope]")!.textContent).toBe("Only Project Borealis · 1 of 4");
+    expect(b.querySelector(".pl-block-view")!.textContent).toContain("Mobile app");
+  });
+
+  it("a block whose page is not found says so", async () => {
+    const { slot } = setup({ blocks: [saved("v-1", "Projects", inContext(defaultViewConfig(tag("Project"))))], dq: scopedDq([]) });
+    const el = await slot("slot__a", [":planner", "Projects"], "6a000000-0000-4000-8000-0000000000bb");
+    expect(el.textContent).toBe("“Projects” cannot be shown: the page this block is on was not found");
   });
 });
 

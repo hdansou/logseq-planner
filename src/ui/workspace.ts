@@ -120,7 +120,7 @@ export interface Workspace {
   stop(): void;
 }
 
-type Popover = "tag" | "start" | "end" | "dates" | "depends" | "done" | "views" | "kb-column" | "kb-show" | "kb-fields" | "kb-lane" | "kb-move"
+type Popover = "tag" | "start" | "end" | "dates" | "depends" | "context" | "done" | "views" | "kb-column" | "kb-show" | "kb-fields" | "kb-lane" | "kb-move"
   | "mx-x" | "mx-y" | "mx-bands" | "mx-labels" | "mx-show" | "mx-move";
 
 interface State {
@@ -255,16 +255,16 @@ export function initialTag(tags: TagInfo[]): TagInfo | null {
 }
 
 /**
- * Keeps the shared fields (tags, dates, filters, done values, dependency property, Added and Find) and takes the rest from `last`, the
+ * Keeps the shared fields (tags, dates, filters, done values, dependency property, Added and Find, In a page) and takes the rest from `last`, the
  * config the new kind had when it was last shown (N72: Kanban columns, Agenda grouping, Matrix axes…), when it was for
  * the same tags; else the new kind's defaults.
  */
 export function switchKind(config: ViewConfig, view: ViewTags, kind: ViewKind, last?: ViewConfig): ViewConfig {
   const { tags, childTags, dates, doneValues, filters } = config;
   const own = last?.kind === kind && last.tags.join("\n") === tags.join("\n") ? last : defaultViewConfig(view.tags, kind);
-  const { dependsOn: _, added: _a, find: _f, ...rest } = own;
-  const shared = (key: "dependsOn" | "added" | "find") => (key in config ? { [key]: config[key] } : {});
-  return { ...rest, tags, childTags, dates, doneValues, filters, ...shared("dependsOn"), ...shared("added"), ...shared("find") } as ViewConfig;
+  const { dependsOn: _, added: _a, find: _f, context: _c, ...rest } = own;
+  const shared = (key: "dependsOn" | "added" | "find" | "context") => (key in config ? { [key]: config[key] } : {});
+  return { ...rest, tags, childTags, dates, doneValues, filters, ...shared("dependsOn"), ...shared("added"), ...shared("find"), ...shared("context") } as ViewConfig;
 }
 
 type MatrixConfig = Extract<ViewConfig, { kind: "matrix" }>;
@@ -462,6 +462,11 @@ function renderSettings(s: State, view: ViewTags): string {
     }).join("") + `<p class="pl-hint">${primary.values.some((v) => v.ident !== null) && !c.doneValues[primary.ident] ? "Built-in values use their Done and Canceled flags." : "Saved with the view."}</p>`;
     html += menu("done", s, "Done when", `${esc(primary.title)} is ${esc(titles.join(", ") || "nothing")}`, popover, "done-values");
   }
+
+  // N81: in context (a block in a page shows only what is about that page) or independent; saved with the view.
+  const contextItems = [{ value: "", text: "Independent" }, { value: "page", text: "In context" }];
+  html += menu("context", s, "In a page", c.context === "page" ? "In context" : "Independent", () => options("In a page", contextItems, c.context ?? "")
+    + `<p class="pl-hint">In context: a Planner view block in a page shows only what links that page, sits on it, or is it.</p>`);
   return html;
 }
 
@@ -1107,7 +1112,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     if (mx) return void matrix(mx, (e as MouseEvent).shiftKey);
     const ctl = t.closest<HTMLElement>("[data-control]");
     if (ctl && ctl.tagName === "BUTTON") {
-      const p = ({ tag: "tag", start: "start", end: "end", dates: "dates", depends: "depends", "done-values": "done", "saved-views": "views", "kb-column": "kb-column", "kb-show": "kb-show", "kb-fields": "kb-fields", "kb-lane": "kb-lane", "mx-x": "mx-x", "mx-y": "mx-y", "mx-bands": "mx-bands", "mx-labels": "mx-labels", "mx-show": "mx-show" } as const)[ctl.dataset.control as string];
+      const p = ({ tag: "tag", start: "start", end: "end", dates: "dates", depends: "depends", context: "context", "done-values": "done", "saved-views": "views", "kb-column": "kb-column", "kb-show": "kb-show", "kb-fields": "kb-fields", "kb-lane": "kb-lane", "mx-x": "mx-x", "mx-y": "mx-y", "mx-bands": "mx-bands", "mx-labels": "mx-labels", "mx-show": "mx-show" } as const)[ctl.dataset.control as string];
       if (p) {
         s.popover = s.popover === p ? null : p;
         s.viewDeleting = null;
@@ -1141,6 +1146,10 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
           setConfig({ ...s.config!, dependsOn: value || null });
           await loadData();
         }, () => trigger("depends"));
+      }
+      if (p === "context") {
+        const { context: _, ...rest } = s.config!;
+        return void run(() => setConfig((value === "page" ? { ...rest, context: "page" } : rest) as ViewConfig), () => trigger("context"));
       }
       const c = s.config!;
       if (c.kind === "kanban" && p === "kb-column") return void run(() => setConfig({ ...c, columnProp: value, laneProp: c.laneProp === value ? null : c.laneProp }), () => trigger(p));
