@@ -10,7 +10,7 @@ import { TAG_KEY } from "../core/schema";
 import { WHEN_KEY } from "../core/when";
 import { NO_VALUE, type KanbanCard, type KanbanCell, type KanbanLayout, type KanbanSlot, type KanbanSort } from "../core/kanban";
 import type { ChoiceProp, FieldProp } from "../types";
-import { checkList, esc, flag, menu, options, segmented } from "./html";
+import { checkList, esc, flag, menu, options, SAVED_NOTE, segmented } from "./html";
 
 export type KanbanAction =
   | { type: "sort"; sort: KanbanSort }
@@ -60,13 +60,13 @@ export function renderKanbanToolbar(t: KanbanToolbarInput): string {
   // Ticked = shown; the last ticked box is disabled (at least one column stays shown).
   const show = () => checkList(t.columnProp.title, t.columns.map((c) => ({
     attrs: `data-kb-show-value="${esc(c.key)}"`, text: c.title, checked: shown.has(c.key), disabled: shown.size === 1 && shown.has(c.key),
-  }))) + `<p class="pl-hint">Saved with the view.</p>`;
+  }))) + `<p class="pl-hint">${SAVED_NOTE}</p>`;
   const showText = shown.size === t.columns.length ? "All" : `${shown.size} of ${t.columns.length}`;
   // One group per view tag (N42); ticked = the cards of that tag show it.
   const groups = t.fieldGroups.filter((g) => g.offered.length);
   const fields = () => groups.map((g) => checkList(t.fieldGroups.length > 1 ? `#${g.title}` : "Card fields", g.offered.map((p) => ({
     attrs: `data-kb-field-tag="${esc(g.ident)}" data-kb-field-value="${esc(p.ident)}"`, text: p.title, checked: g.shown.has(p.ident), disabled: false,
-  })))).join("") + `<p class="pl-hint">Saved with the view.</p>`;
+  })))).join("") + `<p class="pl-hint">${SAVED_NOTE}</p>`;
   const offeredCount = groups.reduce((n, g) => n + g.offered.length, 0);
   const shownCount = groups.reduce((n, g) => n + g.offered.filter((p) => g.shown.has(p.ident)).length, 0);
   const fieldsText = shownCount === offeredCount ? "All" : `${shownCount} of ${offeredCount}`;

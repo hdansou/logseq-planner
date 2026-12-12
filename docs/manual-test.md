@@ -487,6 +487,8 @@ Stable app 2.0.2, graph `planner-pages-demo`, uncommitted N87 build (2026-12-12)
 | U4 | Q1 Hiring, Mobile App v2, Dashboard (blocks: saved, quick, independent) | Frames sized to their view (300–490 px), the host's font | pass | N87 | 2026-12-12 | |
 | U5 | Quick view: Timeline tab, then Calendar; Enter on the Agenda tab | Kind switches in the frame (8 timeline rows), Enter works there | pass | N87 | 2026-12-12 | |
 | U6 | Dark mode, then light | Frames follow (`html.dark`, dark cards), and back | pass | N87 | 2026-12-12 | |
+| U7 | Owner report: Show "3 of 7" on Q1 Hiring's board, all columns drawn. Nightly, a short frame (220–300 px): open Show, untick four boxes with a real mouse | Each box reachable; the frame grows to hold the menu (374 px while open, 235 after Escape); 3 columns left | pass | N87 fix | 2026-12-12 | Before the fix the menu ran past the frame's edge (lower boxes unreachable), and its `60vh` cap shrank it with the frame. The exact report ("3 of 7", all drawn) was not reproduced |
+| U8 | Show in a page's view | The menu says "Until you leave this page. To keep it: Open in Planner, then Update." | pass | N87 fix | 2026-12-12 | was "Saved with the view." |
 
 ## N. Edit dates in the Timeline (N06c)
 

@@ -28,7 +28,7 @@ import { defaultFirst, matrixCard, matrixMove, type MatrixLayout } from "../core
 import { sanitizeViewName, type ListedView, type SavedView, type ViewStore } from "../storage";
 import type { UiPrefs, UiStore } from "../ui-state";
 import type { ChoiceProp, DateWriteDeps, KanbanWriteDeps, LocalDate, PlannerNode, PlannerTask, Surface, TagInfo } from "../types";
-import { checkList, errorText, esc, flag, menu as menuHtml, options } from "./html";
+import { checkList, errorText, esc, flag, menu as menuHtml, options, PAGE_NOTE, SAVED_NOTE } from "./html";
 import { CALENDAR_TRAY_PAGE, calendarAction, gridScrollTop } from "./calendar";
 import { installGridEdit } from "./grid-edit";
 import { AGENDA_GROUP_PAGE, agendaAction } from "./agenda";
@@ -480,7 +480,7 @@ function renderSettings(s: State, view: ViewTags): string {
     const popover = () => view.choiceProps.map((p) => {
       const done = doneUuids(c, p);
       return checkList(p.title, p.values.map((v) => ({ attrs: `data-done-prop="${esc(p.ident)}" data-done-value="${esc(v.uuid)}"`, text: v.title, checked: done.includes(v.uuid) })));
-    }).join("") + `<p class="pl-hint">${primary.values.some((v) => v.ident !== null) && !c.doneValues[primary.ident] ? "Built-in values use their Done and Canceled flags." : "Saved with the view."}</p>`;
+    }).join("") + `<p class="pl-hint">${primary.values.some((v) => v.ident !== null) && !c.doneValues[primary.ident] ? "Built-in values use their Done and Canceled flags." : SAVED_NOTE}</p>`;
     html += menu("done", s, "Done when", `${esc(primary.title)} is ${esc(titles.join(", ") || "nothing")}`, popover, "done-values");
   }
 
@@ -664,7 +664,7 @@ function renderEmbed(s: State, now: () => Now, embed: EmbedDeps): string {
   const own = view && !s.loading && !s.nodes.length ? embed.empty?.(view) ?? null : null;
   const main = own ? { view: own, toolbar: "" } : renderView(s, view, now);
   return `<div class="pl-ws pl-embed" data-embed>${s.config && view ? embed.head(s.config, view) : ""}${s.error ? errorBar(s.error) : ""}`
-    + `<div class="pl-view-toolbar" data-region="view-toolbar" data-toolbar-kind="${s.config?.kind ?? ""}">${main.toolbar}</div>`
+    + `<div class="pl-view-toolbar" data-region="view-toolbar" data-toolbar-kind="${s.config?.kind ?? ""}">${main.toolbar.split(SAVED_NOTE).join(PAGE_NOTE)}</div>`
     + `<main class="pl-main" data-region="main"><div class="pl-view" data-region="view">${main.view}</div></main></div>`;
 }
 

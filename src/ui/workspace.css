@@ -203,3 +203,5 @@ html:has(.pl-embed), html:has(.pl-embed) body, html:has(.pl-embed) #app { height
 .pl-embed .pl-block-kinds { flex-shrink: 0; }
 .pl-embed .pl-block-kinds > button { padding: 3px 10px; font-size: 12.5px; }
 .pl-embed .pl-block-message { margin: 0; padding: 12px 0; color: var(--pl-label-2); }
+/* In a frame, vh is the frame's own height, which grows to hold an open popover: a vh cap would shrink both in turn. */
+.pl-embed .pl-popover { max-height: 420px; }

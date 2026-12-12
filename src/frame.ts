@@ -12,6 +12,9 @@ import { esc, errorText } from "./ui/html";
 import { watchTheme } from "./ui/theme";
 import { createWorkspace, type Workspace } from "./ui/workspace";
 
+/** Room under an open popover, for its shadow. */
+const POPOVER_GAP_PX = 12;
+
 export interface FrameEnv {
   port: Port;
   /** The frame's `location.search`. */
@@ -70,8 +73,11 @@ export async function startFrame(env: FrameEnv): Promise<{ workspace: Workspace;
 
   const cut = frameScope(dq, spec.scope);
   let lastHeight = -1;
+  /** The view's height, or more while an open popover reaches below it (a short frame would cut the popover off). */
   const report = () => {
-    const px = Math.ceil(env.root.getBoundingClientRect().height);
+    const box = env.root.getBoundingClientRect();
+    const popovers = [...env.root.querySelectorAll<HTMLElement>("[data-popover]")].map((p) => p.getBoundingClientRect().bottom - box.top + POPOVER_GAP_PX);
+    const px = Math.ceil(Math.max(box.height, ...popovers));
     if (px === lastHeight) return;
     lastHeight = px;
     void call("resized", params.id, px).catch(() => {});

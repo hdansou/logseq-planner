@@ -74,6 +74,26 @@ describe("the workspace in a Planner frame (N87)", () => {
     expect($$("[data-kb-card]").map((c) => c.dataset.kbCard)).toEqual([first]);
   });
 
+  it("the Show menu hides the unticked columns and their cards, as in Planner", async () => {
+    const heads = () => $$("[data-kb-column]").map((h) => h.querySelector(".pl-kb-head-title")!.textContent);
+    const all = heads();
+    expect(all.length).toBeGreaterThan(3);
+    await click("[data-control=kb-show]");
+    const keys = $$("[data-popover=kb-show] input[data-kb-show-value]").map((b) => b.dataset.kbShowValue!);
+    for (const k of keys.slice(3)) await click(`[data-popover=kb-show] input[data-kb-show-value="${k}"]`);
+    expect(heads()).toEqual(all.slice(0, 3));
+    expect($("[data-control=kb-show]")!.textContent).toContain(`3 of ${all.length}`);
+    await ws.refresh(); // a graph edit on the page reloads the frame's data: the choice stays
+    expect(heads()).toEqual(all.slice(0, 3));
+  });
+
+  it("its menus say a choice lasts until the page is left, not that it is saved with the view", async () => {
+    await click("[data-control=kb-show]");
+    const hint = $("[data-popover=kb-show] .pl-hint")!.textContent!;
+    expect(hint).not.toContain("Saved with the view");
+    expect(hint).toContain("Until you leave this page");
+  });
+
   it("Open in Planner hands the config shown now to the frame", async () => {
     await click("[data-action=open-in-planner]");
     expect(embed.openInPlanner).toHaveBeenCalledWith(kanban);

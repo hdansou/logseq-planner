@@ -73,6 +73,30 @@ describe("a Planner frame (N87)", () => {
     expect(calls.resized.mock.calls[0][0]).toBe("f1");
   });
 
+  it("grows to hold an open popover, which a short frame would cut off, and shrinks back when it closes", async () => {
+    const f = await start();
+    await settle();
+    const box = (top: number, height: number) => () => ({ top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    root.getBoundingClientRect = box(0, 300);
+    root.querySelector<HTMLElement>("[data-control=kb-show]")!.click();
+    await f.workspace.idle();
+    // Every popover drawn sits at 75 px, 290 px tall (bottom 365, below the 300 px of the view); a redraw replaces it.
+    const own = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-popover") ? box(75, 290)() : own.call(this);
+    });
+    root.querySelector<HTMLElement>("[data-popover=kb-show] input")!.click(); // a change: drawn again, reported
+    await f.workspace.idle();
+    await settle();
+    const last = () => calls.resized.mock.calls[calls.resized.mock.calls.length - 1][1];
+    expect(last()).toBeGreaterThanOrEqual(365);
+    f.workspace.escape();
+    await f.workspace.idle();
+    await settle();
+    expect(last()).toBe(300);
+    vi.restoreAllMocks();
+  });
+
   it("Open in Planner and opening a card go to the main frame", async () => {
     const f = await start();
     root.querySelector<HTMLElement>("[data-action=open-in-planner]")!.click();

@@ -12,7 +12,7 @@ import { NO_VALUE } from "../core/kanban";
 import { WHEN_KEY } from "../core/when";
 import type { MatrixBand, MatrixCard, MatrixCell, MatrixLayout, MatrixMode } from "../core/matrix";
 import type { ChoiceProp } from "../types";
-import { checkList, esc, flag, menu, options, segmented, toggleButton } from "./html";
+import { checkList, esc, flag, menu, options, SAVED_NOTE, segmented, toggleButton } from "./html";
 
 export type MatrixAction =
   | { type: "open"; uuid: string }
@@ -68,7 +68,7 @@ function bandsPopover(t: MatrixToolbarInput): string {
       + `<b>${count} of ${values.length}</b>`
       + `<button type="button" class="pl-btn" data-mx-split="${which}:1" aria-label="One value more in the first ${esc(a.prop.title)} band"${flag("disabled", count >= values.length - 1)}>+</button></div></fieldset>`;
   };
-  return axis("x", "Across") + axis("y", "Down") + `<p class="pl-hint">Saved with the view. A value added to the property later joins the second band.</p>`;
+  return axis("x", "Across") + axis("y", "Down") + `<p class="pl-hint">${SAVED_NOTE} A value added to the property later joins the second band.</p>`;
 }
 
 /** N75: Show, in Every value: each axis's values with a checkbox; the last shown value of an axis cannot be unticked. */
@@ -82,13 +82,13 @@ function showPopover(t: MatrixToolbarInput): string {
       disabled: shown.size === 1 && shown.has(v.uuid),
     })));
   };
-  return axis("x", "Across") + axis("y", "Down") + `<p class="pl-hint">Saved with the view.</p>`;
+  return axis("x", "Across") + axis("y", "Down") + `<p class="pl-hint">${SAVED_NOTE}</p>`;
 }
 
 function labelsPopover(t: MatrixToolbarInput): string {
   const names = ["Top left", "Top right", "Bottom left", "Bottom right"];
   return names.map((n, i) => `<label class="pl-mx-label-field"><span>${n}</span><input class="pl-input" data-mx-label="${i}" value="${esc(t.labels[i] ?? "")}" placeholder="${esc(t.defaults[i])}" autocomplete="off"></label>`).join("")
-    + `<p class="pl-hint">Leave a name empty for the default. Saved with the view.</p>`;
+    + `<p class="pl-hint">Leave a name empty for the default. ${SAVED_NOTE}</p>`;
 }
 
 /** The Show button's text (N75): "All", or how many values show of all, both axes together ("9 of 11"). */
