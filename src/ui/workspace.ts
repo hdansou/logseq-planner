@@ -122,7 +122,7 @@ export interface Workspace {
   stop(): void;
 }
 
-type Popover = "tag" | "start" | "end" | "dates" | "depends" | "context" | "done" | "views" | "kb-column" | "kb-show" | "kb-fields" | "kb-lane" | "kb-move"
+type Popover = "tag" | "start" | "end" | "dates" | "depends" | "context" | "show-on" | "done" | "views" | "kb-column" | "kb-show" | "kb-fields" | "kb-lane" | "kb-move"
   | "mx-x" | "mx-y" | "mx-bands" | "mx-labels" | "mx-show" | "mx-move";
 
 interface State {
@@ -264,9 +264,9 @@ export function initialTag(tags: TagInfo[]): TagInfo | null {
 export function switchKind(config: ViewConfig, view: ViewTags, kind: ViewKind, last?: ViewConfig): ViewConfig {
   const { tags, childTags, dates, doneValues, filters } = config;
   const own = last?.kind === kind && last.tags.join("\n") === tags.join("\n") ? last : defaultViewConfig(view.tags, kind);
-  const { dependsOn: _, added: _a, find: _f, context: _c, ...rest } = own;
-  const shared = (key: "dependsOn" | "added" | "find" | "context") => (key in config ? { [key]: config[key] } : {});
-  return { ...rest, tags, childTags, dates, doneValues, filters, ...shared("dependsOn"), ...shared("added"), ...shared("find"), ...shared("context") } as ViewConfig;
+  const { dependsOn: _, added: _a, find: _f, context: _c, showOn: _o, ...rest } = own;
+  const shared = (key: "dependsOn" | "added" | "find" | "context" | "showOn") => (key in config ? { [key]: config[key] } : {});
+  return { ...rest, tags, childTags, dates, doneValues, filters, ...shared("dependsOn"), ...shared("added"), ...shared("find"), ...shared("context"), ...shared("showOn") } as ViewConfig;
 }
 
 type MatrixConfig = Extract<ViewConfig, { kind: "matrix" }>;
@@ -469,6 +469,14 @@ function renderSettings(s: State, view: ViewTags): string {
   const contextItems = [{ value: "", text: "Independent" }, { value: "page", text: "In context" }];
   html += menu("context", s, "In a page", c.context === "page" ? "In context" : "Independent", () => options("In a page", contextItems, c.context ?? "")
     + `<p class="pl-hint">In context: a Planner view block in a page shows only what links that page, sits on it, or is it.</p>`);
+
+  // N83: the pages this view shows on, by their tags (your own tags; a built-in tag's pages are Logseq's).
+  const own = [...s.tags].filter((t) => !t.builtIn).sort(byTitle);
+  const showOn = c.showOn ?? [];
+  const shownOn = own.filter((t) => showOn.includes(t.ident)).map((t) => `#${t.title}`).join(", ");
+  html += menu("show-on", s, "Show on pages of", esc(shownOn || "None"), () => checkList("Show on pages of",
+    own.map((t) => ({ attrs: `data-show-on="${esc(t.ident)}"`, text: `#${t.title}`, checked: showOn.includes(t.ident) })))
+    + `<p class="pl-hint">Each page of a ticked tag shows this view above its blocks, with only what is about that page.</p>`);
   return html;
 }
 
@@ -945,7 +953,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
 
   const trigger = (p: Popover) =>
     p === "kb-move" ? `[data-kb-move="${s.moveCard}"]` : p === "mx-move" ? `[data-mx-move="${s.moveCard}"]` : `[data-control="${p === "views" ? "saved-views" : p === "done" ? "done-values" : p}"]`;
-  const firstInPopover = (p: Popover) => `[data-popover="${p}"] ${p === "views" ? "[data-field=view-name]" : p === "done" || p === "kb-show" || p === "kb-fields" || p === "mx-bands" || p === "mx-labels" || p === "mx-show" ? "input" : "[aria-selected=true]"}`;
+  const firstInPopover = (p: Popover) => `[data-popover="${p}"] ${p === "views" ? "[data-field=view-name]" : p === "done" || p === "show-on" || p === "kb-show" || p === "kb-fields" || p === "mx-bands" || p === "mx-labels" || p === "mx-show" ? "input" : "[aria-selected=true]"}`;
 
   async function openBody() {
     s.loading = true;
@@ -1114,7 +1122,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     if (mx) return void matrix(mx, (e as MouseEvent).shiftKey);
     const ctl = t.closest<HTMLElement>("[data-control]");
     if (ctl && ctl.tagName === "BUTTON") {
-      const p = ({ tag: "tag", start: "start", end: "end", dates: "dates", depends: "depends", context: "context", "done-values": "done", "saved-views": "views", "kb-column": "kb-column", "kb-show": "kb-show", "kb-fields": "kb-fields", "kb-lane": "kb-lane", "mx-x": "mx-x", "mx-y": "mx-y", "mx-bands": "mx-bands", "mx-labels": "mx-labels", "mx-show": "mx-show" } as const)[ctl.dataset.control as string];
+      const p = ({ tag: "tag", start: "start", end: "end", dates: "dates", depends: "depends", context: "context", "show-on": "show-on", "done-values": "done", "saved-views": "views", "kb-column": "kb-column", "kb-show": "kb-show", "kb-fields": "kb-fields", "kb-lane": "kb-lane", "mx-x": "mx-x", "mx-y": "mx-y", "mx-bands": "mx-bands", "mx-labels": "mx-labels", "mx-show": "mx-show" } as const)[ctl.dataset.control as string];
       if (p) {
         s.popover = s.popover === p ? null : p;
         s.viewDeleting = null;
@@ -1853,6 +1861,14 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
         else delete filters[d.filterProp!];
         setConfig({ ...s.config!, filters });
       });
+    }
+    if (d.showOn) {
+      // N83: tick / untick a tag whose pages show this view; none left = the key goes.
+      return void run(() => {
+        const { showOn: was, ...rest } = s.config!;
+        const next = toggle(was ?? [], d.showOn!);
+        setConfig((next.length ? { ...rest, showOn: next } : rest) as ViewConfig);
+      }, () => `[data-show-on="${CSS.escape(d.showOn!)}"]`);
     }
     if (d.doneProp) {
       return void run(() => {

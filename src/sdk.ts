@@ -110,6 +110,21 @@ export const appDeps = (): AppDeps => ({
   // that slot renders in the page; `data-on-click` calls the model with the element's dataset.
   onMacroRendererSlotted: (cb) => logseq.App.onMacroRendererSlotted(cb as never),
   provideUI: (ui) => void logseq.provideUI(ui),
+  providePageUI: (ui) => void logseq.provideUI(ui),
+  // N83: `onRouteChanged` gives `{path, template}`; the SDK returns an unsubscribe function.
+  onRouteChanged: (cb) => {
+    const off = logseq.App.onRouteChanged((e: { path: string }) => cb(e.path)) as unknown;
+    return typeof off === "function" ? (off as () => void) : () => {};
+  },
+  currentPagePath: async () => {
+    const page = (await logseq.Editor.getCurrentPage()) as { uuid?: string } | null;
+    return page?.uuid ? `/page/${page.uuid}` : null;
+  },
+  panelFolds: {
+    get: () => Object.fromEntries(Object.entries(storedFolds()).filter(([, v]) => v === true)) as Record<string, true>,
+    // `updateSettings` deep-merges, so a key cannot be dropped: an opened panel is written as null (read as open).
+    set: (next) => void logseq.updateSettings({ [PANEL_FOLDS_KEY]: { ...Object.fromEntries(Object.keys(storedFolds()).map((k) => [k, null])), ...next } }),
+  },
   // The typings say StyleString; the host takes `{ key, style }` too and keeps one <style> per key (LSPlugin.core.ts).
   provideStyle: (style) => void logseq.provideStyle(style as never),
   registerSlashCommand: (label, action) => void logseq.Editor.registerSlashCommand(label, async () => action()),
@@ -203,6 +218,10 @@ const toViewBlock = async (b: { uuid: string; content?: string; title?: string }
  * round trip on `plugin-test`) and T07 (recycled page). `blockTags` (T14) is not verified live yet. The write calls
  * resolve null on failure, which the store catches by reading back.
  */
+/** N83: the plugin-settings key holding the folded page panels: `{ [saved view id]: true | null }` (null = open again). */
+export const PANEL_FOLDS_KEY = "panelFolds";
+const storedFolds = (): Record<string, unknown> => ((logseq.settings as Record<string, unknown> | undefined)?.[PANEL_FOLDS_KEY] as Record<string, unknown> | undefined) ?? {};
+
 /** The plugin-settings key holding the per-graph UI state (N21): `{ [graph url]: UiPrefs }`. */
 export const UI_STATE_KEY = "uiState";
 

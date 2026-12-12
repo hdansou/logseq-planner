@@ -1,0 +1,159 @@
+// N83: a Planner panel on every page of a tag. A saved view lists tags in `showOn`; a page carrying one of them shows the
+// view above its blocks, cut to that page as In context (N81), read-only like the in-page block, open and foldable. The
+// panel is drawn into the page itself (`provideUI` with a `path`: the page's top grid, which the host empties on every
+// route change), and `panelStyle` orders it between the title and the blocks. Redrawn on route changes and graph
+// changes; nothing of ours runs in the page: the fold and Open in Planner go through `data-on-click` model handlers.
+import { loadTagInfos, tagsTitle, type Dq } from "../core/schema";
+import type { ZoneOffset } from "../core/normalize";
+import { validateViewConfig, withKnownTags } from "../core/view-config";
+import type { SavedView, ViewStore } from "../storage";
+import type { TagInfo } from "../types";
+import { emptyInContext, OPEN_VIEW, readOnly, scopeData, scopeIds } from "./block";
+import { BLOCK_CLASS } from "./block-style";
+import { errorText, esc } from "./html";
+import { blockSession, readViewData, renderViewArea, type Now } from "./view-area";
+import { localTime, localToday } from "./workspace";
+
+/** The `provideUI` key: the host wraps the template in `div#<plugin id>--planner-page-panel[data-injected-ui]`. */
+export const PANEL_KEY = "planner-page-panel";
+/** The page's top grid in the main area (title row, then `.ls-page-blocks`): the panel is appended to it. */
+export const PANEL_PATH = "#main-content-container .page > div.relative.grid";
+/** Model handler: fold or open a panel; the summary carries the saved view id (`data-view-id`). */
+export const PANEL_FOLD = "plannerPanelFold";
+
+/** Host CSS (`provideStyle`): the panel's wrapper between the page title and the blocks of the grid it is appended to. */
+export const panelStyle = (): string =>
+  `${PANEL_PATH} > [data-injected-ui$="--${PANEL_KEY}"] { order: 1; }\n${PANEL_PATH} > .ls-page-blocks { order: 2; }\n`
+  + `${PANEL_PATH} > [data-injected-ui$="--${PANEL_KEY}"]:empty { display: none; }\n`;
+
+/** A route path → the page it shows: by name (decoded, lower-case: `:block/name`) or by uuid; null for other routes. */
+export function routePage(path: string): { name: string } | { uuid: string } | null {
+  const m = /^\/page\/([^?#]+)/.exec(path);
+  if (!m) return null;
+  const id = decodeURIComponent(m[1]);
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? { uuid: id.toLowerCase() } : { name: id.toLowerCase() };
+}
+
+const PAGE_PULL = "(pull ?p [:db/id :block/title {:block/tags [:db/ident]}])";
+/** A page by `:block/name`: names as one collection input of strings (a top-level string input is EDN-read by the host). */
+export const PAGE_BY_NAME_QUERY = `[:find ${PAGE_PULL}
+          :in $ [?n ...]
+          :where [?p :block/name ?n]]`;
+/** A page by uuid (`#uuid` input); a block's uuid (a zoomed block) is not a page. */
+export const PAGE_BY_UUID_QUERY = `[:find ${PAGE_PULL}
+          :in $ ?u
+          :where [?p :block/uuid ?u] [?p :block/name]]`;
+
+interface PageRow { id: number; title: string; tags?: { ident?: string }[] }
+
+/** The SDK and graph access the panels need; `src/app.ts` wires the real ones. */
+export interface PanelDeps {
+  dq: Dq;
+  views: ViewStore;
+  weekStart(): Promise<number>;
+  zone?: ZoneOffset;
+  today?: () => string;
+  time?: () => string;
+  /** `logseq.provideUI` with a host selector; an empty template removes what it showed. */
+  provideUI(ui: { key: string; path: string; template: string }): void;
+  /** The plugin frame's document (parses the view HTML for `readOnly`). */
+  doc: Document;
+  /** Folded panels by saved view id, on this device (plugin settings). */
+  folds: { get(): Record<string, true>; set(next: Record<string, true>): void };
+}
+
+export interface PagePanels {
+  /** The host showed another route: draws the panels of that page, or clears them. */
+  route(path: string): Promise<void>;
+  /** The graph changed: draws the current page's panels again. */
+  refresh(): Promise<void>;
+  /** The fold handler: folds or opens that view's panel (kept), then redraws. */
+  fold(viewId: string): Promise<void>;
+  /** Another graph: forgets the route and clears the panel. */
+  reset(): void;
+}
+
+/** One panel: a `details` (open unless folded) whose summary names the view and carries the chip and Open in Planner. */
+function panelHtml(saved: SavedView, viewHtml: string, doc: Document, page: string, counts: { shown: number; total: number } | null, open: boolean, tags: string): string {
+  const chip = counts ? `<span class="pl-block-scope" data-planner-scope>Only ${esc(page)} · ${counts.shown} of ${counts.total}</span>` : "";
+  return `<details class="${BLOCK_CLASS} planner-panel" data-planner-block data-planner-panel="${esc(saved.id)}" data-view-kind="${saved.config.kind}"${open ? " open" : ""}>`
+    + `<summary class="pl-block-head" data-on-click="${PANEL_FOLD}" data-view-id="${esc(saved.id)}"><b class="pl-block-name">${esc(saved.name)}</b>`
+    + `<span class="pl-block-tags">${esc(tags)}</span>${chip}`
+    + `<button type="button" class="pl-btn" data-on-click="${OPEN_VIEW}" data-view-id="${esc(saved.id)}">Open in Planner</button></summary>`
+    + `<div class="pl-block-view">${readOnly(viewHtml, doc)}</div></details>`;
+}
+
+export function createPagePanels(deps: PanelDeps): PagePanels {
+  let current: string | null = null;
+  /** Draws are chained; a draw for a route that is no longer current shows nothing. */
+  let chain: Promise<void> = Promise.resolve();
+  const show = (template: string) => deps.provideUI({ key: PANEL_KEY, path: PANEL_PATH, template });
+
+  async function findPage(path: string): Promise<PageRow | null> {
+    const target = routePage(path);
+    if (!target) return null;
+    const rows = "name" in target
+      ? ((await deps.dq(PAGE_BY_NAME_QUERY, [target.name])) as [PageRow][])
+      : ((await deps.dq(PAGE_BY_UUID_QUERY, `#uuid "${target.uuid}"`)) as [PageRow][]);
+    return rows[0]?.[0] ?? null;
+  }
+
+  async function panelOf(saved: SavedView, tags: TagInfo[], page: PageRow, ids: Set<number>, now: Now): Promise<string> {
+    const open = !deps.folds.get()[saved.id];
+    try {
+      const config = withKnownTags(saved.config, tags);
+      const view = validateViewConfig(config, tags);
+      const all = await readViewData(deps.dq, config, tags, deps.zone);
+      const data = scopeData(all, ids);
+      const counts = { shown: data.nodes.length, total: all.nodes.length };
+      const html = data.nodes.length ? renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now).view : emptyInContext(view, page.title);
+      return panelHtml(saved, html, deps.doc, page.title, counts, open, tagsTitle(view.tags));
+    } catch (e) {
+      return panelHtml(saved, `<p class="pl-block-message" data-planner-message>“${esc(saved.name)}” cannot be shown: ${esc(errorText(e))}</p>`, deps.doc, page.title, null, open, "");
+    }
+  }
+
+  async function draw(path: string) {
+    const clear = () => (current === path ? show("") : undefined); // a newer route draws its own
+    try {
+      const page = await findPage(path);
+      if (!page) return clear();
+      const pageTags = new Set((page.tags ?? []).map((t) => t.ident).filter(Boolean));
+      if (!pageTags.size) return clear();
+      deps.views.invalidate();
+      const views = (await deps.views.list()).filter((v): v is SavedView => "config" in v && (v.config.showOn ?? []).some((i) => pageTags.has(i)));
+      if (!views.length) return clear();
+      const [weekStart, tags, ids] = await Promise.all([deps.weekStart(), loadTagInfos(deps.dq), scopeIds(deps.dq, page.id)]);
+      const now: Now = { today: (deps.today ?? localToday)(), time: (deps.time ?? localTime)(), weekStart };
+      const html = (await Promise.all(views.map((v) => panelOf(v, tags, page, ids, now)))).join("");
+      if (current === path) show(`<div class="planner-panels">${html}</div>`);
+    } catch (e) {
+      console.error("Planner page panel:", e);
+    }
+  }
+
+  const queue = (path: string | null) => (chain = chain.then(() => (path === null || path !== current ? undefined : draw(path))));
+
+  return {
+    route(path) {
+      current = routePage(path) ? path : null;
+      if (!current) {
+        show("");
+        return chain;
+      }
+      return queue(current);
+    },
+    refresh: () => queue(current),
+    fold(viewId) {
+      const folds = { ...deps.folds.get() };
+      if (folds[viewId]) delete folds[viewId];
+      else folds[viewId] = true;
+      deps.folds.set(folds);
+      return queue(current);
+    },
+    reset() {
+      current = null;
+      show("");
+    },
+  };
+}

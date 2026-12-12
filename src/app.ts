@@ -4,6 +4,7 @@ import { VIEW_KINDS, type ViewKind } from "./core/view-config";
 import { createUiStore } from "./ui-state";
 import { createBlocks, MACRO_TEXT, OPEN_NODE, OPEN_QUICK, OPEN_VIEW, QUICK_KIND, QUICK_MACRO_TEXT } from "./ui/block";
 import { blockStyle } from "./ui/block-style";
+import { createPagePanels, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
 import { createChanges, shareFeed } from "./ui/changes";
 import { installNeighbours, type Neighbours } from "./ui/dock-neighbours";
 import { installDockResize } from "./ui/dock-resize";
@@ -175,6 +176,8 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
   const workspace = createWorkspace(root, { dq: deps.dq, views, onClose: close, openNode, weekStart: deps.weekStart, kanban: deps.kanban, dates: deps.dates, timing, setSurface: host ? setSurface : undefined, prefs: createUiStore(deps.prefs, deps.graphState) });
   // N06b: read-only views in pages, drawn into host slots; they redraw on graph changes whether Planner is shown or not.
   const blocks = createBlocks({ dq: deps.dq, views, weekStart: deps.weekStart, provideUI: deps.provideUI, host, doc });
+  // N83: the panel on pages of a tag; drawn into the page itself, redrawn on route and graph changes.
+  const panels = createPagePanels({ dq: deps.dq, views, weekStart: deps.weekStart, provideUI: deps.providePageUI, doc, folds: deps.panelFolds });
   // The first show loads the workspace; every later refresh is the quiet reload (src/ui/changes.ts decides when).
   let loaded = false;
   const refresh = () => (loaded ? workspace.refresh() : ((loaded = true), workspace.open()));
@@ -247,7 +250,7 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
     const feed = shareFeed(deps.changes.subscribe); // one DB.onChanged for the workspace and the blocks
     changes = createChanges({ subscribe: feed, later: deps.changes.later, refresh });
     // The blocks are always "visible": a pass with no block on screen reads nothing.
-    const blockChanges = createChanges({ subscribe: feed, later: deps.changes.later, refresh: blocks.refresh });
+    const blockChanges = createChanges({ subscribe: feed, later: deps.changes.later, refresh: () => Promise.all([blocks.refresh(), panels.refresh()]) });
     blockChanges.setVisible(true);
     const offVisible = deps.changes.onVisibleChanged((shown) => ((visible = shown), changes?.setVisible(shown)));
     // N04: nothing of the old graph survives a switch: the workspace state, the views cache, the in-page slots. Shown, Planner
@@ -256,13 +259,18 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
       loaded = false;
       views.invalidate();
       blocks.reset();
+      panels.reset();
       void workspace.reset();
       changes?.invalidate();
     });
     const offTheme = watchTheme(deps.theme, doc);
+    const offRoute = deps.onRouteChanged((path) => void panels.route(path));
+    void deps.currentPagePath().then((path) => { if (path) void panels.route(path); }, () => {});
     deps.changes.onUnload(() => {
       changes?.stop();
       blockChanges.stop();
+      offRoute();
+      panels.reset();
       stopDock();
       stopResize();
       workspace.stop();
@@ -277,8 +285,10 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
       [OPEN_VIEW]: (e) => openView(datasetValue(e, "viewId", "saved view id")),
       [OPEN_QUICK]: (e) => openQuick(datasetValue(e, "uuid", "block uuid")),
       [QUICK_KIND]: (e) => quickKind(datasetValue(e, "uuid", "block uuid"), datasetValue(e, "kind", "view kind")),
+      [PANEL_FOLD]: (e) => void panels.fold(datasetValue(e, "viewId", "saved view id")),
     });
     deps.provideStyle({ key: "planner-block", style: blockStyle() });
+    deps.provideStyle({ key: PANEL_KEY, style: panelStyle() });
     deps.onMacroRendererSlotted((e) => void blocks.slotted(e));
     deps.registerSlashCommand(SLASH_COMMAND, () => void deps.insertAtCursor(MACRO_TEXT));
     deps.registerSlashCommand(QUICK_SLASH_COMMAND, () => void deps.insertAtCursor(QUICK_MACRO_TEXT));

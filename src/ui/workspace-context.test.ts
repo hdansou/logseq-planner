@@ -73,3 +73,29 @@ describe("In a page: in context or independent (N81)", () => {
     expect("config" in saved && saved.config.context).toBe("page");
   });
 });
+
+describe("Show on pages of (N83)", () => {
+  it("the settings bar lists your tags (not built-in ones); ticking one shows the view on that tag's pages, saved with it", async () => {
+    expect(text("#pl-show-on-label")).toBe("Show on pages of");
+    expect(text("[data-control=show-on]")).toBe("None▾");
+    await click("[data-control=show-on]");
+    const pop = $("[data-popover=show-on]")!;
+    const boxes = [...pop.querySelectorAll<HTMLInputElement>("input[data-show-on]")];
+    const titles = boxes.map((b) => b.closest("label")!.textContent!.trim());
+    expect(titles).toContain("#Project");
+    expect(titles).not.toContain("#Task");
+    expect(pop.querySelector(".pl-hint")!.textContent).toBe("Each page of a ticked tag shows this view above its blocks, with only what is about that page.");
+    const project = tags.find((t) => t.title === "Project")!;
+    const box = pop.querySelector<HTMLInputElement>(`input[data-show-on="${project.ident}"]`)!;
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    await ws.idle();
+    expect(ws.config()!.showOn).toEqual([project.ident]);
+    expect(text("[data-control=show-on]")).toBe("#Project▾");
+    const again = $<HTMLInputElement>(`[data-popover=show-on] input[data-show-on="${project.ident}"]`)!;
+    again.checked = false;
+    again.dispatchEvent(new Event("change", { bubbles: true }));
+    await ws.idle();
+    expect("showOn" in ws.config()!).toBe(false);
+  });
+});

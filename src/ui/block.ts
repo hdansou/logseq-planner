@@ -86,8 +86,7 @@ export async function loadPageScope(dq: Dq, uuid: string): Promise<PageScope | n
   const page = (await dq(PAGE_OF_QUERY, `#uuid "${uuid}"`)) as [number, string][];
   if (!page.length) return null;
   const [id, title] = page[0];
-  const rows = (await dq(SCOPE_QUERY, id)) as [number][];
-  return { title, ids: new Set(rows.map((r) => r[0])) };
+  return { title, ids: await scopeIds(dq, id) };
 }
 
 /**
@@ -179,6 +178,16 @@ export function viewBlock(saved: SavedView, view: ViewTags, viewHtml: string, do
 
 const KIND_TITLES: Record<ViewKind, string> = { timeline: "Timeline", calendar: "Calendar", agenda: "Agenda", kanban: "Kanban", matrix: "Matrix" };
 
+/** N81: what a view in context shows on a page nothing about it links yet (the view's own empty state would be wrong). */
+export const emptyInContext = (view: ViewTags, page: string): string =>
+  `<p class="pl-block-message" data-planner-message>No ${esc(tagsTitle(view.tags))} nodes link “${esc(page)}” yet. Link the page from one, or write one on it.</p>`;
+
+/** N81 / N83: the ids a page keeps in context, by the page's entity id. */
+export async function scopeIds(dq: Dq, pageId: number): Promise<Set<number>> {
+  const rows = (await dq(SCOPE_QUERY, pageId)) as [number][];
+  return new Set(rows.map((r) => r[0]));
+}
+
 /** The SDK and graph access the blocks need; `src/app.ts` wires the real ones. */
 export interface BlockDeps {
   dq: Dq;
@@ -268,8 +277,7 @@ export function createBlocks(deps: BlockDeps): Blocks {
       }
       // N81: in context with nothing about this page, the view's own empty state ("No #Task nodes yet") would be wrong.
       if (scope && !data.nodes.length) {
-        const empty = `<p class="pl-block-message" data-planner-message>No ${esc(tagsTitle(view.tags))} nodes link “${esc(scope.title)}” yet. Link the page from one, or write one on it.</p>`;
-        return viewBlock(saved, view, empty, deps.doc, scope, quick ? slot : undefined);
+        return viewBlock(saved, view, emptyInContext(view, scope.title), deps.doc, scope, quick ? slot : undefined);
       }
       const area = renderViewArea({ tags, config, view, ...data, session: blockSession() }, () => now);
       return viewBlock(saved, view, area.view, deps.doc, scope, quick ? slot : undefined);

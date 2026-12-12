@@ -8,6 +8,7 @@ import propsFixture from "./core/__fixtures__/class-properties.json";
 import { TAG_PROPERTIES_QUERY, TAGS_QUERY } from "./core/schema";
 import { DEBOUNCE_MS } from "./ui/changes";
 import { MACRO_TEXT, OPEN_NODE, OPEN_QUICK, OPEN_VIEW, PAGE_OF_QUERY, QUICK_KIND, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
+import { PAGE_BY_NAME_QUERY, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
 import { blockStyle } from "./ui/block-style";
 import { fakeChangeFeed, fakeClock, fakeStorage, fixtureDq } from "./ui/test-fakes";
 import { buildTagInfos } from "./core/schema";
@@ -30,12 +31,19 @@ function fakeDeps() {
   const offs = { mode: vi.fn(), theme: vi.fn(), visible: vi.fn(), graph: vi.fn() };
   /** The `onCurrentGraphChanged` listeners the app registered. */
   const graphChanged: Array<() => void> = [];
+  /** N83: the route listeners the app registered, and the panel folds kept in settings. */
+  const routes: Array<(path: string) => void> = [];
+  let folds: Record<string, true> = {};
   const deps = {
     registerUIItem: vi.fn(),
     registerCommandPalette: vi.fn(),
     provideModel: vi.fn(),
     onMacroRendererSlotted: vi.fn((cb: (e: MacroSlotEvent) => void) => void slotted.push(cb)),
     provideUI: vi.fn((ui: { key: string; slot: string; reset: true; template: string }) => void ui),
+    providePageUI: vi.fn((ui: { key: string; path: string; template: string }) => void ui),
+    onRouteChanged: vi.fn((cb: (path: string) => void) => (routes.push(cb), () => {})),
+    currentPagePath: vi.fn(async (): Promise<string | null> => null),
+    panelFolds: { get: () => folds, set: vi.fn((next: Record<string, true>) => void (folds = next)) },
     provideStyle: vi.fn((style: { key: string; style: string }) => void style),
     registerSlashCommand: vi.fn((label: string, action: () => void) => void [label, action]),
     insertAtCursor: vi.fn(async (text: string) => void text),
@@ -84,7 +92,7 @@ function fakeDeps() {
     graphState: { read: vi.fn(async (): Promise<string | null> => null), write: vi.fn(async (_text: string) => {}) },
   } satisfies AppDeps;
   const flush = () => deferred.splice(0).forEach((fn) => fn());
-  return { deps, flush, clock, feed, visibility, unload, offs, slotted, graphChanged };
+  return { deps, flush, clock, feed, visibility, unload, offs, slotted, graphChanged, routes };
 }
 
 /** The model handler the toolbar button's `data-on-click` names. */
@@ -930,10 +938,68 @@ describe("in-page block (N06b)", () => {
     expect(f.deps.provideStyle).not.toHaveBeenCalled();
     f.flush();
     expect(f.deps.onMacroRendererSlotted).toHaveBeenCalledTimes(1);
-    expect(f.deps.provideStyle).toHaveBeenCalledTimes(1);
+    expect(f.deps.provideStyle).toHaveBeenCalledTimes(2); // the blocks' scoped styles, and the page panel's order (N83)
     expect(f.deps.provideStyle).toHaveBeenCalledWith({ key: "planner-block", style: blockStyle() });
     expect(f.deps.registerSlashCommand).toHaveBeenCalledWith("Planner view", expect.any(Function));
     expect(f.deps.registerSlashCommand).toHaveBeenCalledWith("Planner quick view", expect.any(Function));
+  });
+
+  describe("N83: the panel on pages of a tag", () => {
+    const lastPage = (f: ReturnType<typeof fakeDeps>) => { const c = f.deps.providePageUI.mock.calls; return c[c.length - 1]?.[0]; };
+    /** "Roadmap" (#Project, Timeline) shows on #Project pages; the page "Atlas" (900) is tagged #Project and refs node 195. */
+    function withPanelView() {
+      const project = fixtureProject();
+      const f = fakeDeps();
+      f.deps.storage = fakeStorage({ blocks: [{ ...roadmapView(), config: serializeViewConfig({ ...defaultViewConfig(project), showOn: [project.ident] }) }] });
+      const base = fixtureDq();
+      f.deps.dq.mockImplementation((async (q: string, ...inputs: unknown[]) =>
+        q === PAGE_BY_NAME_QUERY ? ((inputs[0] as string[])[0] === "atlas" ? [[{ id: 900, title: "Atlas", tags: [{ ident: project.ident }] }]] : [])
+          : q === SCOPE_QUERY ? [[900], [195]] : base(q, ...inputs)) as never);
+      registerApp(f.deps, root);
+      f.flush();
+      const panelCalls = () => f.deps.providePageUI.mock.calls.map(([ui]) => ui);
+      const lastPanel = () => panelCalls()[panelCalls().length - 1];
+      return { ...f, panelCalls, lastPanel };
+    }
+
+    it("registers the order style and a route listener; a route to a page of the tag draws the panel, another clears it", async () => {
+      const f = withPanelView();
+      expect(f.deps.provideStyle).toHaveBeenCalledWith({ key: "planner-page-panel", style: panelStyle() });
+      f.routes.forEach((cb) => cb("/page/atlas"));
+      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("Only Atlas · 1 of"));
+      expect(f.lastPanel()?.key).toBe(PANEL_KEY);
+      f.routes.forEach((cb) => cb("/all-pages"));
+      await vi.waitFor(() => expect(f.lastPanel()?.template).toBe(""));
+    });
+
+    it("draws the page open when Planner loads (current page), and the fold handler folds it, kept in settings", async () => {
+      const f = fakeDeps();
+      const project = fixtureProject();
+      f.deps.currentPagePath.mockResolvedValue("/page/atlas");
+      f.deps.storage = fakeStorage({ blocks: [{ ...roadmapView(), config: serializeViewConfig({ ...defaultViewConfig(project), showOn: [project.ident] }) }] });
+      const base = fixtureDq();
+      f.deps.dq.mockImplementation((async (q: string, ...inputs: unknown[]) =>
+        q === PAGE_BY_NAME_QUERY ? [[{ id: 900, title: "Atlas", tags: [{ ident: project.ident }] }]] : q === SCOPE_QUERY ? [[900], [195]] : base(q, ...inputs)) as never);
+      registerApp(f.deps, root);
+      f.flush();
+      await vi.waitFor(() => expect(lastPage(f)?.template).toContain("<details"));
+      expect(lastPage(f)!.template).toContain(" open>");
+      modelOf(f.deps)[PANEL_FOLD]({ dataset: { viewId: "v1" } });
+      await vi.waitFor(() => expect(f.deps.panelFolds.set).toHaveBeenCalledWith({ v1: true }));
+      await vi.waitFor(() => expect(lastPage(f)!.template).not.toContain(" open>"));
+    });
+
+    it("a graph change clears the panel; a graph edit redraws it", async () => {
+      const f = withPanelView();
+      f.routes.forEach((cb) => cb("/page/atlas"));
+      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("Only Atlas"));
+      const n = f.panelCalls().length;
+      f.feed.fire();
+      f.clock.advance(DEBOUNCE_MS);
+      await vi.waitFor(() => expect(f.panelCalls().length).toBeGreaterThan(n));
+      f.graphChanged.forEach((cb) => cb());
+      expect(f.lastPanel()?.template).toBe("");
+    });
   });
 
   it("N82: the quick view slash command inserts a kind and a tag to change", () => {

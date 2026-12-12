@@ -134,6 +134,12 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   this block for the session; the macro's kind is the lasting one) and **Open in Planner** (opens Planner on that tag and
   kind, not saved). A saved view whose name equals the whole macro text wins. A missing or unknown tag shows how to write
   the macro.
+- **Panel on pages of a tag** (N83). A saved view's **Show on pages of** (settings bar, your own tags, saved with the
+  view): every page carrying a ticked tag shows the view above its blocks, under the title, with only what is about that
+  page (as In context) and the "Only <page> · N of M" chip; no macro to paste, nothing written into those pages. Several
+  views on one tag show in saved-view order. Read-only like the in-page block; its header folds it (kept per view on this
+  device) and has **Open in Planner**. Main area only (not the right sidebar). Redrawn on every page change and graph
+  change.
 - **Other docked plugins.** In the Sidebar surface Planner docks to the left of any other plugin's frame on the window's
   right edge (e.g. Outline Canvas) and reserves both strips; it follows that frame showing, resizing and hiding.
 - **Click** opens the node in the main area and hides Planner, except in the Sidebar surface

@@ -18,6 +18,14 @@ export interface AppDeps {
   onMacroRendererSlotted(cb: (e: MacroSlotEvent) => void): void;
   /** `logseq.provideUI` into a host slot (N06b in-page blocks). */
   provideUI(ui: { key: string; slot: string; reset: true; template: string }): void;
+  /** N83: `logseq.provideUI` into a host element by selector (`path`); an empty template removes it. */
+  providePageUI(ui: { key: string; path: string; template: string }): void;
+  /** N83: `logseq.App.onRouteChanged`: the host showed another route; the callback gets its path. Returns the unsubscribe. */
+  onRouteChanged(cb: (path: string) => void): () => void;
+  /** N83: the route of the page shown when Planner loads (`/page/<uuid>`), null when none. */
+  currentPagePath(): Promise<string | null>;
+  /** N83: folded page panels by saved view id, in the plugin's settings (this device). */
+  panelFolds: { get(): Record<string, true>; set(next: Record<string, true>): void };
   /** `logseq.provideStyle` with a key: the host keeps one `<style>` per key (N06b in-page blocks). */
   provideStyle(style: { key: string; style: string }): void;
   /** `logseq.Editor.registerSlashCommand` with a callback (the host clears the typed command first). */

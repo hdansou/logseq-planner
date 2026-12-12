@@ -434,6 +434,23 @@ Stable Logseq.app 2.0.2, the same graph as P (`planner-n81-e2e`). Playwright poi
 | Q7 | Type `{{renderer :planner, timeline, Nope` | "No tag named “Nope”. Write the tag's name after the kind, without #: {{renderer :planner, timeline, Task}}." | pass | N82 | 2026-12-12 | |
 | Q8 | Light and dark, nightly | The tabs follow the theme | not run | | | light only, stable |
 
+## R. Panel on pages of a tag (N83)
+
+Stable Logseq.app 2.0.2, `planner-n81-e2e` with a #Project tag on the three project pages (set through the API: seed).
+Playwright pointer clicks and the keyboard only.
+
+| Id | Steps | Expected | Result | Build | Date | Notes |
+|---|---|---|---|---|---|---|
+| R1 | Planner: open "Atlas tasks", Show on pages of → tick #Project, Update | The menu lists your tags only (#Project); the button reads "#Project" | pass | N83 | 2026-12-12 | |
+| R2 | Open Project Atlas | The panel under the title, above the blocks, open: "Atlas tasks #Task Only Project Atlas · 6 of 9 Open in Planner" | pass | N83 | 2026-12-12 | title top 80, panel 155, blocks 476 |
+| R3 | Project Borealis; Work (no tag) | Borealis: its own panel (3 of 9); Work: none | pass | N83 | 2026-12-12 | |
+| R4 | Click the panel's name; go away and back; click again | Folds; stays folded on return; opens | pass | N83 | 2026-12-12 | the fold is written to the plugin's settings (`panelFolds`), shared with the owner's app |
+| R5 | Click Open in Planner in the panel's header | Planner on "Atlas tasks"; the panel does not fold | pass | N83 | 2026-12-12 | |
+| R6 | Click a card; Back | The task opens | pass | N83 | 2026-12-12 | |
+| R7 | On Project Atlas type a block "Write the brief #Task" (picked from the # menu) | The panel goes 6 of 9 → 7 of 10 and lists it | pass | N83 | 2026-12-12 | |
+| R8 | Planner: untick #Project, Update | The panel leaves the page | pass | N83 | 2026-12-12 | |
+| R9 | Dark mode; the nightly; a marketplace install (cross-origin) | As above | not run | | | `provideUI` with a path is done by the host, so it should not need the host document: unverified |
+
 ## N. Edit dates in the Timeline (N06c)
 
 Desktop app. `planner-project`: DateTime Start / End on #Task and #Milestone. `planner-desktop-2`: Date Start / End on

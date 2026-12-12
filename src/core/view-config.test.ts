@@ -595,6 +595,23 @@ describe("In context or independent (N81)", () => {
   });
 });
 
+describe("Show on pages of a tag (N83)", () => {
+  const p = tag("Project");
+  it("absent on a new view; a list of tag idents is saved and read back; anything else is refused", () => {
+    expect("showOn" in defaultViewConfig(p)).toBe(false);
+    const c = { ...defaultViewConfig(p, "kanban"), showOn: [p.ident] } as ViewConfig;
+    expect(parseViewConfig(serializeViewConfig(c))).toEqual(c);
+    for (const showOn of ["x", [1], null, {}]) {
+      expect(() => validateViewConfig({ ...defaultViewConfig(p), showOn } as never, tags)).toThrow(/showOn must be a list of tag idents/);
+    }
+  });
+
+  it("ticking another tag keeps it", () => {
+    const c = { ...defaultViewConfig(p), showOn: [p.ident] } as ViewConfig;
+    expect(withTags(c, [p, tag("Meeting")]).showOn).toEqual([p.ident]);
+  });
+});
+
 describe("Matrix Show (N75)", () => {
   const p = tag("Project");
   it("hidden values are saved per property and read back; a wrong shape is refused", () => {

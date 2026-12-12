@@ -22,6 +22,13 @@
 .planner-block .pl-block-kinds { flex-shrink: 0; }
 .planner-block .pl-block-kinds > button { padding: 3px 10px; font-size: 12.5px; }
 
+/* N83 page panel: a details whose summary is the header; folded, only the header shows. */
+.planner-block.planner-panel { margin: 0; }
+.planner-block.planner-panel > summary { cursor: pointer; list-style: none; }
+.planner-block.planner-panel > summary::-webkit-details-marker { display: none; }
+.planner-block.planner-panel:not([open]) { padding-bottom: 0; }
+.planner-panels { display: grid; gap: 12px; }
+
 /* The view scrolls here, sideways and down, inside the block. */
 .planner-block .pl-block-view { min-width: 0; max-width: 100%; max-height: 70vh; overflow: auto; }
 

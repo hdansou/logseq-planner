@@ -62,6 +62,11 @@ interface CommonConfig {
    * it; absent = independent (the whole view). The workspace has no page and shows the whole view either way.
    */
   context?: "page";
+  /**
+   * N83 Show on pages of: tag idents; every page carrying one of them shows this view above its blocks, cut to that page
+   * (as In context). Absent = shown on no page. An ident the graph no longer has is ignored where it is used.
+   */
+  showOn?: string[];
 }
 
 export type ViewConfig = CommonConfig &
@@ -277,6 +282,7 @@ export function checkViewConfigShape(config: unknown): asserts config is ViewCon
   if ("dependsOn" in config) stringOrNull("dependsOn", config.dependsOn);
   if ("added" in config && parseAdded(config.added) === undefined) throw invalid(`added must be "today" or a whole number of days from 1 to 365, got ${JSON.stringify(config.added)}`);
   if ("find" in config && typeof config.find !== "string") throw invalid("find must be text");
+  if ("showOn" in config && !(Array.isArray(config.showOn) && config.showOn.every((x) => typeof x === "string"))) throw invalid(`showOn must be a list of tag idents, got ${JSON.stringify(config.showOn)}`);
   if ("context" in config && config.context !== "page") throw invalid(`context must be "page" when set, got ${JSON.stringify(config.context)}`);
   switch (config.kind) {
     case "timeline":

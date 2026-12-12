@@ -85,6 +85,11 @@ itself and leaves the macro without a tag. A quick view is always in context and
 tabs in its header switch the kind until Logseq restarts; **Open in Planner** opens Planner on that tag and kind, where
 you can change it and save it as a view.
 
+**On every page of a tag.** In Planner's settings bar, **Show on pages of** lists your tags. Tick #Project and save
+(or Update) the view: every #Project page then shows it above its blocks, with only what is about that page, without a
+macro in each page. Click its header to fold it (Planner remembers this per view on this device); **Open in Planner**
+opens the view. Untick the tag to take it off those pages.
+
 It is read-only: no toolbar, menus, filters, drag, Move menu, connectors or row toggles. Nested
 Timeline children are shown open, task rows folded; long Agenda and Kanban lists end in "N more".
 It redraws when the graph changes, whether Planner is open or not, and scrolls inside itself. Two
