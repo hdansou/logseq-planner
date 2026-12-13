@@ -38,6 +38,8 @@
 /* A message instead of a view: unknown name, unreadable view, load error */
 .planner-block .pl-block-message { margin: 0; padding: 12px 0 0; color: var(--pl-label-2); }
 .planner-block .pl-block-message b { color: var(--pl-label); }
+/* {{renderer :planner}} without a name: the saved views to pick from */
+.planner-block .pl-block-picks { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 4px; }
 
 /* What the workspace shows as buttons and the block shows as text: "N more", jumps, "+N more" */
 .planner-block [data-planner-text], .planner-block [data-planner-text]:hover { cursor: default; background: transparent; color: var(--pl-label-2); }

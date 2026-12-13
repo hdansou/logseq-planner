@@ -156,6 +156,15 @@ export const appDeps = (): AppDeps => ({
   prefs: uiStateDeps(),
   graphState: graphStateDeps(),
   keptState: createStateStore(configSdk(), { plugin: "Planner", key: KEPT_KEY }),
+  // A DB block's text is its title (`content` on older hosts).
+  blockText: {
+    read: async (uuid) => {
+      const b = (await logseq.Editor.getBlock(uuid)) as { title?: string; content?: string } | null;
+      return b ? (b.title ?? b.content ?? null) : null;
+    },
+    write: async (uuid, content) => void (await logseq.Editor.updateBlock(uuid, content)),
+  },
+  showMsg: (text) => void logseq.UI.showMsg(text, "warning"),
   kanban: kanbanWriteDeps(),
   dates: dateWriteDeps(),
   changes: changesSdk(),

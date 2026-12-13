@@ -9,6 +9,10 @@ export interface AppDeps {
   graphState: import("./ui-state").GraphStateDeps;
   /** N87: the toolbar choices of the views on pages, kept in the graph (src/frames.ts). */
   keptState: import("./frames").KeptStore;
+  /** A block's text (`getBlock`) and `updateBlock`: a Planner macro is rewritten to name a saved view (src/ui/block.ts `useView`). */
+  blockText: { read(uuid: string): Promise<string | null>; write(uuid: string, content: string): Promise<void> };
+  /** `logseq.UI.showMsg` as a warning: an action from a page block that failed. */
+  showMsg(text: string): void;
   registerUIItem(type: "toolbar", item: { key: string; template: string }): void;
   registerCommandPalette(
     command: { key: string; label: string; keybinding?: { binding: string; mode: "global" | "non-editing" | "editing" } },

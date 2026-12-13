@@ -21,7 +21,7 @@ function setup(opts: { blocks?: ViewBlock[] } = {}) {
   const frames = createFrames({ base: "about:blank", token: "tok", channel: "ch", provideStyle: vi.fn(), capPx: () => 600 });
   // The frame's markup as an <i> (happy-dom would try to load an <iframe>).
   const shown = { ...frames, html: (...a: Parameters<typeof frames.html>) => frames.html(...a).replace(/^<iframe/, "<i").replace(/<\/iframe>$/, "</i>") };
-  const deps: BlockDeps = { dq: fixtureDq(), views: createViewStore(fakeStorage({ blocks: opts.blocks ?? [] })), provideUI, host: document, frames: shown };
+  const deps: BlockDeps = { dq: fixtureDq(), views: createViewStore(fakeStorage({ blocks: opts.blocks ?? [] })), provideUI, host: document, frames: shown, macro: { read: async () => null, write: async () => {} } };
   const blocks = createBlocks(deps);
   const slot = async (id: string, args: string[], uuid = BLOCK) => {
     const el = document.getElementById(id) ?? document.body.appendChild(Object.assign(document.createElement("div"), { id }));

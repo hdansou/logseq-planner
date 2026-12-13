@@ -7,7 +7,7 @@ import tagsFixture from "./core/__fixtures__/tags.json";
 import propsFixture from "./core/__fixtures__/class-properties.json";
 import { TAG_PROPERTIES_QUERY, TAGS_QUERY } from "./core/schema";
 import { DEBOUNCE_MS } from "./ui/changes";
-import { MACRO_TEXT, OPEN_VIEW, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
+import { MACRO_TEXT, OPEN_VIEW, PICK_VIEW, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
 import { bridgeClient } from "./frame-bridge";
 import { PAGE_BY_NAME_QUERY, PAGE_MACROS_QUERY, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
 import { blockStyle } from "./ui/block-style";
@@ -96,6 +96,8 @@ function fakeDeps() {
     prefs: { graph: vi.fn(async () => "logseq_db_test"), read: vi.fn((): unknown => undefined), write: vi.fn((graph: string, prefs: UiPrefs) => void [graph, prefs]) },
     graphState: { read: vi.fn(async (): Promise<string | null> => null), write: vi.fn(async (_text: string) => {}) },
     keptState: { read: vi.fn(async (): Promise<string | null> => null), write: vi.fn(async (_text: string) => {}) },
+    showMsg: vi.fn((_text: string) => {}),
+    blockText: { read: vi.fn(async (_uuid: string): Promise<string | null> => null), write: vi.fn(async (_uuid: string, _text: string) => {}) },
   } satisfies AppDeps;
   const flush = () => deferred.splice(0).forEach((fn) => fn());
   return { deps, flush, clock, feed, visibility, unload, offs, slotted, graphChanged, routes, frame };
@@ -1067,13 +1069,44 @@ describe("in-page block (N06b)", () => {
     await expect(frame.call("spec", "f999")).rejects.toThrow("no longer on the page");
   });
 
-  it("the slash command inserts the macro at the caret, for the user to type the view's name", () => {
+  it("the slash command inserts the macro at the caret; drawn, it lists the saved views to pick from", () => {
     const f = fakeDeps();
     registerApp(f.deps, root);
     f.flush();
     f.deps.registerSlashCommand.mock.calls[0][1]();
-    expect(f.deps.insertAtCursor).toHaveBeenCalledWith("{{renderer :planner, }}");
-    expect(MACRO_TEXT).toBe("{{renderer :planner, }}");
+    expect(f.deps.insertAtCursor).toHaveBeenCalledWith("{{renderer :planner}}");
+    expect(MACRO_TEXT).toBe("{{renderer :planner}}");
+  });
+
+  it("picking a saved view in an empty macro writes its name into the block", async () => {
+    const f = withView();
+    f.deps.blockText.read.mockResolvedValueOnce("{{renderer :planner}}").mockResolvedValueOnce("{{renderer :planner, Roadmap}}");
+    f.flush();
+    const el = document.createElement("div");
+    el.id = "slot__p";
+    document.body.append(el);
+    f.slotted.forEach((cb) => cb({ slot: "slot__p", payload: { arguments: [":planner"], uuid: "blk-p" } }));
+    await vi.waitFor(() => expect(f.deps.provideUI.mock.calls.some(([ui]) => ui.template.includes("data-planner-pick"))).toBe(true));
+    modelOf(f.deps)[PICK_VIEW]({ dataset: { block: "blk-p", viewName: "Roadmap" } });
+    await vi.waitFor(() => expect(f.deps.blockText.write).toHaveBeenCalledWith("blk-p", "{{renderer :planner, Roadmap}}"));
+  });
+
+  it("a view saved after a quick view's Open in Planner is written into that block", async () => {
+    const f = withView();
+    f.deps.blockText.read.mockResolvedValueOnce("{{renderer :planner, kanban, Project}}").mockResolvedValueOnce("{{renderer :planner, Project board}}");
+    f.flush();
+    const el = document.createElement("div");
+    el.id = "slot__q";
+    document.body.append(el);
+    f.slotted.forEach((cb) => cb({ slot: "slot__q", payload: { arguments: [":planner", "kanban", "Project"], uuid: "blk-q" } }));
+    await vi.waitFor(() => expect(f.deps.provideUI.mock.calls.some(([ui]) => ui.slot === "slot__q" && ui.template.includes("<iframe"))).toBe(true));
+    await f.frame().call("openInPlanner", { viewId: null, config: { ...defaultViewConfig(fixtureProject(), "kanban"), context: "page" }, block: "blk-q" });
+    await vi.waitFor(() => expect(root.querySelector("[data-view-kind=kanban]")!.getAttribute("aria-pressed")).toBe("true"));
+    root.querySelector<HTMLElement>("[data-control=saved-views]")!.click();
+    await vi.waitFor(() => expect(root.querySelector("[data-field=view-name]")).not.toBeNull());
+    root.querySelector<HTMLInputElement>("[data-field=view-name]")!.value = "Project board";
+    root.querySelector<HTMLElement>("[data-action=save-view]")!.click();
+    await vi.waitFor(() => expect(f.deps.blockText.write).toHaveBeenCalledWith("blk-q", "{{renderer :planner, Project board}}"));
   });
 
   it("a Planner macro draws the saved view into its slot, Planner hidden", async () => {

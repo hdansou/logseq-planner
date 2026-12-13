@@ -62,9 +62,9 @@ The place you chose is remembered per graph. The web app has no dock button: Pla
 Show a saved view inside any page, and work in it there:
 
 1. Save the view in Planner (**Saved views** → **Save current view**).
-2. In a page, type `/Planner view` and press Enter. It inserts `{{renderer :planner, }}`.
-3. The caret lands after `}}`: move it two characters left, type the saved view's name, for
-   example `{{renderer :planner, Milestones with tasks}}`, and leave the block.
+2. In a page, type `/Planner view` and press Enter. It inserts `{{renderer :planner}}`.
+3. Leave the block: it lists your saved views. Click one, and Planner writes its name into the macro, for example
+   `{{renderer :planner, Milestones with tasks}}`. You can also type `, ` and the name before `}}` yourself.
 
 The name is matched exactly, then ignoring case; it may contain commas. An unknown name shows
 "No saved Planner view named “…”." and the names that exist. The block shows the view's name, its
@@ -90,7 +90,8 @@ Planner itself the setting changes nothing.
 several tags write `Task + Meeting`. Write the tag's name without `#`: picking it from Logseq's `#` menu tags the block
 itself and leaves the macro without a tag. A quick view is always in context and uses the kind's default settings. The
 tabs in its header switch the kind until Logseq restarts; **Open in Planner** opens Planner on that tag and kind, where
-you can change it and save it as a view.
+you can change it and save it as a view. Saved from there, the view also takes the quick view's place in the block: its
+macro then names the view (`{{renderer :planner, Your view}}`), and the block shows the name.
 
 **On every page of a tag.** In Planner's settings bar, **Show on pages of** lists your tags. Tick #Project and save
 (or Update) the view: every #Project page then shows it above its blocks, with only what is about that page, without a

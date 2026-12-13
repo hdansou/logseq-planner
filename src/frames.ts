@@ -197,7 +197,7 @@ export interface FrameHandlerDeps {
   weekStart(): Promise<number>;
   views(): Promise<ListedView[]>;
   openNode(uuid: string, opts: { sidebar: boolean }): void;
-  openInPlanner(what: { viewId: string | null; config: ViewConfig }): void;
+  openInPlanner(what: { viewId: string | null; config: ViewConfig; block?: string | null }): void;
   kanban: KanbanWriteDeps;
   dates: DateWriteDeps;
   theme: { getUserConfigs(): Promise<unknown>; resolveThemeCssPropsVals(names: string[]): Promise<unknown> };
@@ -218,7 +218,7 @@ export function frameHandlers(frames: Frames, d: FrameHandlerDeps) {
     weekStart: () => d.weekStart(),
     views: () => d.views(),
     openNode: async (uuid: string, opts: { sidebar: boolean }) => d.openNode(uuid, { sidebar: !!opts?.sidebar }),
-    openInPlanner: async (what: { viewId: string | null; config: ViewConfig }) => d.openInPlanner(what),
+    openInPlanner: async (what: { viewId: string | null; config: ViewConfig; block?: string | null }) => d.openInPlanner(what),
     kanbanUpsert: async (uuid: string, key: string, valueId: number) => void (await d.kanban.upsertBlockProperty(uuid, key, valueId)),
     kanbanRemove: async (uuid: string, key: string) => void (await d.kanban.removeBlockProperty(uuid, key)),
     readChoice: (uuid: string, ident: string) => d.kanban.readChoice(uuid, ident),

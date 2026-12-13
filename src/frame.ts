@@ -93,7 +93,7 @@ export async function startFrame(env: FrameEnv): Promise<{ workspace: Workspace;
       head: (config, view) => frameHead(spec, config, view, cut.counts()),
       empty: (view) => frameEmpty(view, cut.counts()),
       scope: (data) => cut.scope(data),
-      openInPlanner: (config) => void call("openInPlanner", { viewId: spec.viewId, config }).catch(() => {}),
+      openInPlanner: (config) => void call("openInPlanner", { viewId: spec.viewId, config, block: spec.quick && spec.scope && "block" in spec.scope ? spec.scope.block : null }).catch(() => {}),
       drawn: report,
       changed: (config) => void call("config", params.id, config).catch(() => {}),
     },

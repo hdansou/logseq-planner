@@ -53,7 +53,7 @@ For development against the dev server instead, see [CONTRIBUTING.md](CONTRIBUTI
 2. Pick a tag in the panel on the right, for example #Task or one of your own.
 3. Pick a view with the tabs at the top: Timeline, Calendar, Agenda, Kanban or Matrix.
 4. Narrow it in the panel: **Find** words in titles, **Added** recently, or tick filter values.
-5. Keep it: **Saved views** (bookmark icon) → **Save current view**. Type `/Planner view` in a page to show it there.
+5. Keep it: **Saved views** (bookmark icon) → **Save current view**. Type `/Planner view` in a page and pick it to show it there.
 
 Escape or **Close** goes back to the page.
 

@@ -83,6 +83,8 @@ export interface WorkspaceDeps {
    * surface, Edit dates or the view on screen changes. Absent, nothing is remembered.
    */
   prefs?: UiStore;
+  /** A view saved after a quick view's Open in Planner (`openConfig(config, block)`): the block's macro is to name it. */
+  savedFromBlock?(block: string, name: string): Promise<void>;
   /** N87: the workspace runs in a Planner frame on a page: only `head`, the view's toolbar and the view are drawn. */
   embed?: EmbedDeps;
 }
@@ -126,7 +128,7 @@ export interface Workspace {
    */
   openView(id: string): Promise<void>;
   /** N82: like `openView` for a view that is not saved (a quick view's Open in Planner): that config, no saved view selected. */
-  openConfig(config: ViewConfig): Promise<void>;
+  openConfig(config: ViewConfig, fromBlock?: string): Promise<void>;
   /**
    * The host switched to another graph (N04): back to the state of a first open (no tags, config, nodes, saved views,
    * error; no expanded or folded sets, no pending writes), kept: the surface, the panel's open state, Edit dates. Queued
@@ -164,6 +166,8 @@ interface State {
   viewId: string | null;
   /** The saved view whose row asks "Delete?" (N23); session state, dropped when a menu is opened or closed. */
   viewDeleting: string | null;
+  /** The page block a quick view was opened from (Open in Planner): the next Save puts the saved view in it. */
+  fromBlock?: string | null;
   popover: Popover | null;
   error: string | null;
   /**
@@ -378,6 +382,7 @@ function renderTopBar(s: State, count: { shown: number; all: number } | null): s
     const save = s.config
       ? `<div class="pl-save"><label for="pl-view-name">Name</label><input id="pl-view-name" class="pl-input" data-field="view-name" value="${esc(suggestion)}" autocomplete="off">`
         + `<button type="button" class="pl-btn pl-btn-primary" data-action="save-view">Save current view</button></div>`
+        + (s.fromBlock ? `<p class="pl-hint" data-from-block>Saving also puts this view in the page's block, by its name.</p>` : "")
       : "";
     const update = current && "config" in current && s.config
       ? `<div class="pl-update"><button type="button" class="pl-btn" data-action="update-view">Update "${esc(current.name)}"</button></div>`
@@ -896,6 +901,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     if (!v) throw new Error("That saved view is gone or cannot be opened. Pick one under Saved views.");
     const config = withKnownTags(v.config, s.tags); // a gone tag is dropped (N14)
     tagOf(config); // throws before anything changes
+    s.fromBlock = null;
     s.popover = null;
     s.config = config;
     s.viewId = v.id;
@@ -1778,9 +1784,13 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     return run(() => viewsWrite(async () => {
       // N86: a new view shows on no pages until its own tags are ticked (variants would stack panels on every page).
       const { showOn: _, ...config } = s.config!;
-      s.viewId = (await deps.views.create(name, config as ViewConfig)).id;
+      const created = await deps.views.create(name, config as ViewConfig);
+      s.viewId = created.id;
       s.config = config as ViewConfig;
       s.popover = null;
+      const block = s.fromBlock;
+      s.fromBlock = null;
+      if (block && deps.savedFromBlock) await deps.savedFromBlock(block, created.name);
     }), () => trigger("views"));
   };
 
@@ -2012,7 +2022,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
       await listViews();
       await openSaved(id);
     }),
-    openConfig: (config) => run(async () => {
+    openConfig: (config, fromBlock) => run(async () => {
       if (s.surface === "sidebar") deps.setSurface?.("workspace");
       s.surface = "workspace";
       await listViews();
@@ -2021,6 +2031,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
       s.popover = null;
       s.config = shown;
       s.viewId = null;
+      s.fromBlock = fromBlock ?? null;
       await loadData();
     }),
     idle: () => queue,

@@ -2,7 +2,7 @@ import { assertPluginId, clampDockWidth, NO_DRAG_STYLE_KEY, noDragStyle, default
 import { createViewStore } from "./storage";
 import type { ViewConfig } from "./core/view-config";
 import { createUiStore } from "./ui-state";
-import { createBlocks, MACRO_TEXT, OPEN_VIEW, QUICK_MACRO_TEXT } from "./ui/block";
+import { createBlocks, MACRO_TEXT, OPEN_VIEW, PICK_VIEW, QUICK_MACRO_TEXT } from "./ui/block";
 import { serveBridge } from "./frame-bridge";
 import { createFrames, frameHandlers } from "./frames";
 import { blockStyle } from "./ui/block-style";
@@ -175,12 +175,13 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
   };
   const views = createViewStore(deps.storage); // one store for the workspace and the in-page blocks
   const openNode = nodeOpener({ ...deps, hideMainUI: close }, () => surface === "sidebar");
-  const workspace = createWorkspace(root, { dq: deps.dq, views, onClose: close, openNode, weekStart: deps.weekStart, kanban: deps.kanban, dates: deps.dates, timing, setSurface: host ? setSurface : undefined, prefs: createUiStore(deps.prefs, deps.graphState) });
+  const workspace = createWorkspace(root, { dq: deps.dq, views, onClose: close, openNode, weekStart: deps.weekStart, kanban: deps.kanban, dates: deps.dates, timing, setSurface: host ? setSurface : undefined, prefs: createUiStore(deps.prefs, deps.graphState),
+    savedFromBlock: (block, name) => blocks.useView(block, name) });
   // N87: every view on a page is a Planner frame (src/frame.ts) talking to this frame over a BroadcastChannel.
   const channel = deps.frameChannel();
   const frames = createFrames({ ...channel, store: deps.keptState, provideStyle: deps.provideStyle, capPx: () => Math.round((host?.defaultView?.innerHeight || 900) * 0.7) });
   // N06b: views in pages, drawn into host slots; a slot is drawn again when what it shows changed.
-  const blocks = createBlocks({ dq: deps.dq, views, provideUI: deps.provideUI, host, frames });
+  const blocks = createBlocks({ dq: deps.dq, views, provideUI: deps.provideUI, host, frames, macro: deps.blockText });
   // N83: the panel on pages of a tag; drawn into the page itself, redrawn on route and graph changes.
   const panels = createPagePanels({ dq: deps.dq, views, provideUI: deps.providePageUI, folds: deps.panelFolds, frames });
   // The first show loads the workspace; every later refresh is the quiet reload (src/ui/changes.ts decides when).
@@ -214,14 +215,14 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
   };
 
   /** N87: Open in Planner in a frame on a page: the saved view it shows, else (a quick view) the config it shows now. */
-  const openFromFrame = ({ viewId, config }: { viewId: string | null; config: ViewConfig }) => {
+  const openFromFrame = ({ viewId, config, block }: { viewId: string | null; config: ViewConfig; block?: string | null }) => {
     if (viewId) return openView(viewId);
     if (surface === "sidebar") {
       surface = "workspace";
       stopDock();
     }
     open();
-    void workspace.openConfig(config);
+    void workspace.openConfig(config, block ?? undefined);
   };
 
   /** The toolbar button: hides Planner while it is shown (the host header stays usable under it), else opens it. The palette command only opens. */
@@ -297,6 +298,8 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
       [OPEN_HANDLER]: toggle,
       [OPEN_VIEW]: (e) => openView(datasetValue(e, "viewId", "saved view id")),
       [PANEL_FOLD]: (e) => void panels.fold(datasetValue(e, "viewId", "saved view id")),
+      [PICK_VIEW]: (e) => void blocks.useView(datasetValue(e, "block", "block uuid"), datasetValue(e, "viewName", "view name"))
+        .catch((err: unknown) => deps.showMsg(`Planner: ${err instanceof Error ? err.message : String(err)}`)),
     });
     deps.provideStyle({ key: "planner-block", style: blockStyle() });
     deps.provideStyle({ key: PANEL_KEY, style: panelStyle() });

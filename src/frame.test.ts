@@ -114,8 +114,17 @@ describe("a Planner frame (N87)", () => {
     root.querySelector<HTMLElement>("[data-kb-open]")!.click();
     await f.workspace.idle();
     await settle();
-    expect(calls.openInPlanner).toHaveBeenCalledWith({ viewId: "v-1", config: spec.config });
+    expect(calls.openInPlanner).toHaveBeenCalledWith({ viewId: "v-1", config: spec.config, block: null });
     expect(calls.openNode).toHaveBeenCalledWith(expect.any(String), { sidebar: false });
+  });
+
+  it("a quick view's Open in Planner names its block, so a Save there can put the saved view in it", async () => {
+    spec = { ...spec, name: "", viewId: null, quick: true, scope: { block: "blk-q" } };
+    const f = await start();
+    root.querySelector<HTMLElement>("[data-action=open-in-planner]")!.click();
+    await f.workspace.idle();
+    await settle();
+    expect(calls.openInPlanner).toHaveBeenCalledWith(expect.objectContaining({ viewId: null, block: "blk-q" }));
   });
 
   it("a Move menu writes through the main frame and reads it back", async () => {

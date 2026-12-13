@@ -16,8 +16,13 @@ import type { ViewData } from "./view-area";
 
 /** The renderer macro's first argument. */
 export const MACRO = ":planner";
-/** What the slash command inserts; the user types the view's name after the comma. */
-export const MACRO_TEXT = `{{renderer ${MACRO}, }}`;
+/**
+ * What the slash command inserts: the block lists the saved views to pick from (`pickViewBlock`). Not `{{renderer
+ * :planner, }}`: Logseq draws no macro that ends in a comma (seen live, nightly 2026-12-13), so nothing said what was missing.
+ */
+export const MACRO_TEXT = `{{renderer ${MACRO}}}`;
+/** Model handler: put the saved view the clicked button names (`data-view-name`) into its block's macro (`data-block`). */
+export const PICK_VIEW = "plannerPickView";
 /** Model handler: open Planner on the saved view the clicked element carries (`data-view-id`). */
 export const OPEN_VIEW = "plannerOpenView";
 /** What the slash command "Planner quick view" inserts (N82): the user changes the kind and the tag. */
@@ -121,6 +126,41 @@ export function unknownViewBlock(name: string, views: readonly ListedView[]): st
   return messageBlock(`No saved Planner view named ${quoted(name)}. ${names ? `Saved views: ${names}.` : "Save a view in Planner first."}${kinds}`);
 }
 
+/** A name a macro can hold and give back as written: no braces, and commas the host's split and join keep. */
+const macroSafe = (name: string) => name.trim() !== "" && !/[{}]/.test(name) && name.split(",").map((a) => a.trim()).join(", ") === name;
+
+const QUICK_HINT = `write a quick view: ${esc(QUICK_MACRO_TEXT)}.`;
+
+/** `{{renderer :planner}}` without a name: the saved views as buttons that write one into the macro (`PICK_VIEW`). */
+export function pickViewBlock(uuid: string, views: readonly ListedView[]): string {
+  const names = [...new Set(views.map((v) => v.name))].filter(macroSafe);
+  if (!names.length) return messageBlock(`Save a view in Planner first, or ${QUICK_HINT}`);
+  const buttons = names.map((n) => `<button type="button" class="pl-btn" data-planner-pick data-on-click="${PICK_VIEW}" data-block="${esc(uuid)}" data-view-name="${esc(n)}">${esc(n)}</button>`).join("");
+  return root(" data-planner-message", `<p class="pl-block-message">Pick a saved view for this block, or ${QUICK_HINT}</p><div class="pl-block-picks">${buttons}</div>`);
+}
+
+const macroArgs = (args: readonly string[]) => {
+  const a = args.map((x) => x.trim());
+  while (a.length > 1 && a[a.length - 1] === "") a.pop();
+  return a.join("\u0000");
+};
+
+/**
+ * `content` with the first Planner macro whose arguments are `args` naming the saved view `name` instead; null when no
+ * macro has them or the name cannot be written in one.
+ */
+export function rewriteMacro(content: string, args: readonly string[], name: string): string | null {
+  if (!macroSafe(name.trim())) return null;
+  const want = macroArgs(args);
+  let done = false;
+  const next = content.replace(/\{\{renderer\s+([^}]*)\}\}/g, (whole, inner: string) => {
+    if (done || macroArgs(inner.split(",")) !== want) return whole;
+    done = true;
+    return `{{renderer ${MACRO}, ${name.trim()}}}`;
+  });
+  return done ? next : null;
+}
+
 /** A saved view that cannot be shown: its config does not parse, a tag or property is gone, or loading failed. */
 export const failedViewBlock = (name: string, reason: string): string =>
   messageBlock(`<b>${quoted(name)}</b> cannot be shown: ${esc(reason)}`);
@@ -145,6 +185,8 @@ export interface BlockDeps {
   host: HostDocument | null;
   /** N87: the Planner frames (src/frames.ts): each block shows one. */
   frames: Pick<Frames, "html" | "forget">;
+  /** A block's text (`getBlock`) and its update (`updateBlock`): `useView` writes a view's name into its macro. */
+  macro: { read(uuid: string): Promise<string | null>; write(uuid: string, content: string): Promise<void> };
 }
 
 export interface Blocks {
@@ -158,6 +200,11 @@ export interface Blocks {
   idle(): Promise<void>;
   /** The kept slots, oldest first (tests). */
   slots(): string[];
+  /**
+   * The block `uuid` (on screen) shows the saved view `name`: its Planner macro is rewritten to name it, then read back.
+   * Rejects when the block is not on screen, has no such macro, or the text did not change.
+   */
+  useView(uuid: string, name: string): Promise<void>;
 }
 
 /** N87: a view's block: a Planner frame (the frame draws the header, the toolbar and the view). */
@@ -246,6 +293,10 @@ export function createBlocks(deps: BlockDeps): Blocks {
     for (const slot of targets) {
       const entry = registry.get(slot)!;
       const name = macroViewName(entry.args)!;
+      if (!name) {
+        show(slot, pickViewBlock(entry.uuid, views));
+        continue;
+      }
       const found = findView(views, name);
       const quick = found ? null : quickArgs(entry.args);
       const html = quick ? quickBlock(slot, quick, tags, entry.uuid)
@@ -289,5 +340,14 @@ export function createBlocks(deps: BlockDeps): Blocks {
       while (running) await running;
     },
     slots: () => [...registry.keys()],
+    async useView(uuid, name) {
+      const entry = [...registry.values()].reverse().find((e) => e.uuid === uuid);
+      if (!entry) throw new Error("That block is not on this page any more.");
+      const content = await deps.macro.read(uuid);
+      const next = content === null ? null : rewriteMacro(content, entry.args, name);
+      if (next === null) throw new Error(`The block has no Planner macro to put “${name}” in.`);
+      await deps.macro.write(uuid, next);
+      if ((await deps.macro.read(uuid)) !== next) throw new Error(`The block was not written: it does not name “${name}”.`);
+    },
   };
 }

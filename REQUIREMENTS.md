@@ -110,7 +110,9 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   app's frame cannot read the host document, so the switch is not shown there. Inside the frame nothing changes: the
   header stays one row, and under 640 px the panel is a drawer.
 - **In-page block** (N06b). A block `{{renderer :planner, <saved view name>}}` (slash command
-  **Planner view**) shows that saved view inside the page: a header (the
+  **Planner view**, which inserts `{{renderer :planner}}`: Logseq draws no macro that ends in a comma; without a name
+  the block lists the saved views as buttons, and a click writes that name into the macro, read back) shows that saved
+  view inside the page: a header (the
   view's name, its tags "#A + #B", an **Open in Planner** button that opens Planner in the
   workspace on that view) and the same view the workspace draws (Timeline with its zoom, arrange
   and nesting; Calendar; Agenda; Kanban with its hidden columns and swimlanes), anchored on today.
@@ -135,7 +137,8 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   because picking it from Logseq's # menu tags the macro block itself) shows that tag's view in the page without a saved
   view: the kind's default settings, always in context (N81). The header names the tags and has kind tabs (they switch
   this block for the session; the macro's kind is the lasting one) and **Open in Planner** (opens Planner on that tag and
-  kind, not saved). A saved view whose name equals the whole macro text wins. A missing or unknown tag shows how to write
+  kind, not saved; a view saved from there replaces the quick view in that block: its macro is rewritten to name the view,
+  read back, an error in the error bar). A saved view whose name equals the whole macro text wins. A missing or unknown tag shows how to write
   the macro.
 - **Fits a page** (N84). In context, titles leave out the page's own link (every card there has it). (N87: a Kanban in a
   page shows every column again, as in Planner, so a card can be dragged into an empty one.)

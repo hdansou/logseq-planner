@@ -6,7 +6,7 @@ import { createViewStore, type ListedView } from "../storage";
 import type { TagInfo, ViewBlock } from "../types";
 import { createFrames } from "../frames";
 import {
-  createBlocks, failedViewBlock, findView, loadPageScope, macroViewName, PAGE_OF_QUERY, SCOPE_QUERY, scopeData, MAX_BLIND_SLOTS, unknownViewBlock, type BlockDeps,
+  createBlocks, failedViewBlock, findView, loadPageScope, macroViewName, PAGE_OF_QUERY, SCOPE_QUERY, scopeData, MAX_BLIND_SLOTS, unknownViewBlock, type BlockDeps, PICK_VIEW, pickViewBlock, rewriteMacro, MACRO_TEXT,
 } from "./block";
 import { fakeStorage, fixtureDq } from "./test-fakes";
 
@@ -74,7 +74,7 @@ describe("message blocks", () => {
 
 const saved = (uuid: string, name: string, config: ViewConfig): ViewBlock => ({ uuid, name, config: serializeViewConfig(config) });
 
-function setup(opts: { blocks?: ViewBlock[]; dq?: Dq; host?: boolean } = {}) {
+function setup(opts: { blocks?: ViewBlock[]; dq?: Dq; host?: boolean; content?: Record<string, string> } = {}) {
   const dq = vi.fn(opts.dq ?? fixtureDq());
   const provideUI = vi.fn((ui: { slot: string; template: string }) => {
     const el = document.getElementById(ui.slot);
@@ -83,7 +83,9 @@ function setup(opts: { blocks?: ViewBlock[]; dq?: Dq; host?: boolean } = {}) {
   const frames = createFrames({ base: "about:blank", token: "tok", channel: "ch", provideStyle: vi.fn(), capPx: () => 600 });
   // The frame's markup as an <i> (happy-dom would try to load an <iframe>).
   const shownFrames = { ...frames, html: (...a: Parameters<typeof frames.html>) => frames.html(...a).replace(/^<iframe/, "<i").replace(/<\/iframe>$/, "</i>") };
-  const deps: BlockDeps = { dq, views: createViewStore(fakeStorage({ blocks: opts.blocks ?? [] })), provideUI, host: opts.host === false ? null : document, frames: shownFrames };
+  const content = new Map<string, string>(Object.entries(opts.content ?? {}));
+  const macro = { read: vi.fn(async (uuid: string) => content.get(uuid) ?? null), write: vi.fn(async (uuid: string, text: string) => void content.set(uuid, text)) };
+  const deps: BlockDeps = { dq, views: createViewStore(fakeStorage({ blocks: opts.blocks ?? [] })), provideUI, host: opts.host === false ? null : document, frames: shownFrames, macro };
   const blocks = createBlocks(deps);
   /** A slot element in the "host" page, then the macro event for it. */
   const slot = async (id: string, args: string[], uuid = `block-${id}`) => {
@@ -96,8 +98,66 @@ function setup(opts: { blocks?: ViewBlock[]; dq?: Dq; host?: boolean } = {}) {
   };
   /** The spec of the frame a slot shows. */
   const specOf = (el: HTMLElement) => frames.spec(el.querySelector<HTMLElement>("[data-planner-frame]")!.dataset.plannerFrame!);
-  return { blocks, deps, provideUI, slot, dq, frames, specOf };
+  return { blocks, deps, provideUI, slot, dq, frames, specOf, content, macro };
 }
+
+describe("rewriteMacro", () => {
+  it("puts the view's name into the block's Planner macro that has these arguments, leaving the rest of the text", () => {
+    expect(rewriteMacro("Plan: {{renderer :planner}} today", [":planner"], "Roadmap")).toBe("Plan: {{renderer :planner, Roadmap}} today");
+    expect(rewriteMacro("{{renderer :planner, kanban, Task}}", [":planner", "kanban", "Task"], "Tasks board")).toBe("{{renderer :planner, Tasks board}}");
+    expect(rewriteMacro("{{renderer :planner, A}} {{renderer :planner,  kanban ,Task}}", [":planner", "kanban", "Task"], "B")).toBe("{{renderer :planner, A}} {{renderer :planner, B}}");
+    expect(rewriteMacro("{{renderer :planner, }}", [":planner", ""], "X")).toBe("{{renderer :planner, X}}");
+  });
+
+  it("null when no macro has these arguments, or the name cannot be written in a macro", () => {
+    expect(rewriteMacro("{{renderer :planner, A}}", [":planner", "B"], "C")).toBeNull();
+    expect(rewriteMacro("{{renderer :planner}}", [":planner"], "a }} b")).toBeNull();
+    expect(rewriteMacro("{{renderer :planner}}", [":planner"], "  ")).toBeNull();
+  });
+});
+
+describe("the macro without a name: pick a saved view", () => {
+  it("the slash command's text renders (Logseq draws no macro that ends in a comma)", () => {
+    expect(MACRO_TEXT).toBe("{{renderer :planner}}");
+  });
+
+  it("lists the saved views as buttons that name the block and the view; a name a macro cannot hold is left out", () => {
+    const html = pickViewBlock("blk-1", [{ id: "1", name: "A & B", invalid: "x" }, { id: "2", name: "Bad }} name", invalid: "x" }, { id: "3", name: "A & B", invalid: "y" }]);
+    document.body.innerHTML = html;
+    expect(document.querySelector(".pl-block-message")!.textContent).toBe("Pick a saved view for this block, or write a quick view: {{renderer :planner, kanban, Task}}.");
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("button[data-planner-pick]")];
+    expect(buttons.map((b) => [b.textContent, b.dataset.onClick, b.dataset.block, b.dataset.viewName])).toEqual([["A & B", PICK_VIEW, "blk-1", "A & B"]]);
+  });
+
+  it("without saved views: says to save one, or write a quick view", () => {
+    document.body.innerHTML = pickViewBlock("blk-1", []);
+    expect(document.body.textContent).toBe("Save a view in Planner first, or write a quick view: {{renderer :planner, kanban, Task}}.");
+  });
+
+  it("an empty macro's slot shows the picker", async () => {
+    const { slot } = setup({ blocks: [saved("v-1", "Roadmap", defaultViewConfig(tag("Project")))] });
+    const el = await slot("slot__a", [":planner"], "blk-1");
+    expect(el.querySelector<HTMLElement>("[data-planner-pick]")!.dataset.viewName).toBe("Roadmap");
+  });
+
+  it("useView writes the name into that block's macro and reads it back", async () => {
+    const { slot, blocks, content, macro } = setup({ blocks: [saved("v-1", "Roadmap", defaultViewConfig(tag("Project")))], content: { "blk-1": "Plan {{renderer :planner}}" } });
+    await slot("slot__a", [":planner"], "blk-1");
+    await blocks.useView("blk-1", "Roadmap");
+    expect(content.get("blk-1")).toBe("Plan {{renderer :planner, Roadmap}}");
+    expect(macro.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("useView rejects when the block is not on screen, has no such macro, or the write did not take", async () => {
+    const { slot, blocks, macro } = setup({ content: { "blk-1": "no macro here", "blk-2": "{{renderer :planner}}" } });
+    await expect(blocks.useView("blk-9", "X")).rejects.toThrow(/not on this page/);
+    await slot("slot__a", [":planner"], "blk-1");
+    await expect(blocks.useView("blk-1", "X")).rejects.toThrow(/Planner macro/);
+    await slot("slot__b", [":planner"], "blk-2");
+    macro.write.mockImplementationOnce(async () => {});
+    await expect(blocks.useView("blk-2", "X")).rejects.toThrow(/not written/);
+  });
+});
 
 const kinds: ViewKind[] = ["timeline", "calendar", "agenda", "kanban", "matrix"];
 
