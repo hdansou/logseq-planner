@@ -6,8 +6,8 @@ export const esc = (s: string): string =>
 /** ` name` when `on`, else "": a boolean attribute. */
 /** What a toolbar menu says of its choices in Planner (N87: a view in a page says `PAGE_NOTE` instead). */
 export const SAVED_NOTE = "Saved with the view.";
-/** The same note in a Planner frame on a page: the toolbar there changes this page's view only, until it is left. */
-export const PAGE_NOTE = "Until you leave this page. To keep it: Open in Planner, then Update.";
+/** The same note in a Planner frame on a page: the toolbar there changes that block's view only, until Logseq restarts. */
+export const PAGE_NOTE = "Kept in this block until Logseq restarts. To save it: Open in Planner, then Update.";
 
 export const flag = (name: string, on: boolean): string => (on ? ` ${name}` : "");
 

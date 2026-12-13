@@ -101,6 +101,8 @@ export interface EmbedDeps {
   openInPlanner(config: ViewConfig): void;
   /** After every draw (the frame sizes itself to what it shows). */
   drawn?(): void;
+  /** The view's toolbar changed its config (not called for the config it started with): the frame keeps it for the session. */
+  changed?(config: ViewConfig): void;
 }
 
 export interface Workspace {
@@ -726,6 +728,8 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
   let drawOwed = false;
   /** The clock the workspace was last drawn on (`clockOf`: the Timeline's today line, the Agenda's buckets depend on it). */
   let drawnClock = "";
+  /** N87: the config the frame was last told about (its spec's, then each toolbar change). */
+  let embedConfig = deps.embed ? JSON.stringify(deps.embed.config) : "";
   /** The day the Timeline's Day zoom last opened its scroll for (N10); null while the Day zoom is not shown. */
   let dayScrolled: string | null = null;
   /** The time grid (N46) range the view was last scrolled for (`data-cg-key`): a new one opens at the grid's focus minute. */
@@ -788,6 +792,11 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     if (typed && doc.activeElement === typed && field!.start !== null) typed.setSelectionRange(field!.start, field!.end);
     refreshWhenFree(); // a redraw that was waiting for a popover, a write or a drag
     deps.embed?.drawn?.();
+    const shown = s.config ? JSON.stringify(s.config) : embedConfig;
+    if (deps.embed && s.config && shown !== embedConfig) {
+      embedConfig = shown;
+      deps.embed.changed?.(s.config);
+    }
   };
 
   /**

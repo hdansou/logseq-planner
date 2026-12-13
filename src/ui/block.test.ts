@@ -112,12 +112,14 @@ describe("createBlocks: a saved view in a page is a Planner frame (N87)", () => 
     const spec = specOf(el)!;
     expect([spec.name, spec.viewId, spec.quick, spec.panel, spec.scope]).toEqual(["Projects <all>", "v-1", false, false, null]);
     expect(spec.config.kind).toBe(kind);
+    expect(spec.keep).toMatch(/^block:/);
   });
 
   it("a view in context: the frame is cut to the block's page (by the block's uuid)", async () => {
     const { slot, specOf } = setup({ blocks: [saved("v-1", "P", { ...defaultViewConfig(tag("Project")), context: "page" })] });
     const el = await slot("slot__a", [":planner", "P"], "6a000000-0000-4000-8000-0000000000aa");
     expect(specOf(el)!.scope).toEqual({ block: "6a000000-0000-4000-8000-0000000000aa" });
+    expect(specOf(el)!.keep).toBe("block:6a000000-0000-4000-8000-0000000000aa"); // its toolbar choices are kept by the block
   });
 
   it("ignores other renderer macros", async () => {

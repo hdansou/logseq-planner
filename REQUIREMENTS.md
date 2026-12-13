@@ -119,8 +119,9 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
   on an item opens the node (Shift: in the right sidebar). The block follows the graph's changes, whether Planner
   is shown or not, and grows with what it shows up to 70% of the window's height, then scrolls inside itself.
   **Editable** (N87): the block is a Planner frame (Planner's own page inside the page; Logseq passes a page no drag
-  events), so the view works as in Planner: its toolbar (navigation, zoom, layout, columns, swimlanes, sort; changes last
-  until the page is left, the saved view changes only through Update in Planner), drag, the Kanban and Matrix Move menus,
+  events), so the view works as in Planner: its toolbar (navigation, zoom, layout, columns, swimlanes, sort; changes are
+  kept per block, or per page and view for a panel, across page visits until Logseq restarts or the graph changes; the
+  saved view changes only through Update in Planner, which drops them), drag, the Kanban and Matrix Move menus,
   Calendar and Agenda moves, Edit dates on the Timeline, connectors and row toggles, "Show more". Not in a page: the
   settings bar, the filter panel, Saved views. Works in the desktop and the web app.
 - **In context or independent** (N81). A saved view's **In a page** setting (settings bar, saved with the view):

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { defaultViewConfig } from "./core/view-config";
+import { defaultViewConfig, type ViewConfig } from "./core/view-config";
 import { createFrames, FRAME_MIN_PX, FRAME_STYLE_KEY, frameHandlers, type FramesDeps } from "./frames";
 import type { FrameSpec } from "./ui/frame-view";
 import type { TagInfo } from "./types";
 
 const tag = { id: 1, ident: "user.class/Project", title: "Project", parents: [], builtIn: false, dateProps: [], choiceProps: [], nodeProps: [], fieldProps: [] } as unknown as TagInfo;
-const spec = (over: Partial<FrameSpec> = {}): FrameSpec => ({ config: defaultViewConfig(tag, "kanban"), name: "Board", viewId: "v-1", quick: false, scope: null, panel: false, ...over });
+const spec = (over: Partial<FrameSpec> = {}): FrameSpec => ({ config: defaultViewConfig(tag, "kanban"), name: "Board", viewId: "v-1", quick: false, scope: null, panel: false, keep: "block:b-1", ...over });
 
 function setup(cap = 500) {
   const provideStyle = vi.fn();
@@ -35,6 +35,42 @@ describe("createFrames", () => {
     expect(attr(b, "data-planner-frame")).toBe(attr(a, "data-planner-frame"));
     expect(attr(b, "src")).not.toBe(attr(a, "src"));
     expect(attr(frames.html("slot-b", spec(), "Board"), "data-planner-frame")).not.toBe(attr(a, "data-planner-frame"));
+  });
+
+  it("keeps a frame's toolbar choice for the session: a frame of the same block, drawn again after the page was left, starts from it", () => {
+    const { frames } = setup();
+    const id = attr(frames.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    const shown = (({ ...spec().config, sort: "title" }) as ViewConfig) as ViewConfig;
+    frames.keepConfig(id, shown);
+    frames.forget("slot-a"); // the page was left
+    const html = frames.html("slot-z", spec(), "Board"); // and visited again: a new slot, the same block
+    const again = attr(html, "data-planner-frame")!;
+    expect(frames.spec(again)!.config).toEqual(shown);
+    expect(frames.spec(again)!.keep).toBe("block:b-1");
+    // The src does not carry the choice: a choice made in the frame never reloads it.
+    expect(html).toBe(frames.html("slot-z", spec(), "Board"));
+    expect(frames.spec(attr(frames.html("slot-c", spec({ keep: "block:b-2" }), "Board"), "data-planner-frame")!)!.config).toEqual(spec().config);
+  });
+
+  it("drops a kept choice when the saved view changes (Update in Planner), and on reset (a graph change)", () => {
+    const { frames } = setup();
+    const id = attr(frames.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    frames.keepConfig(id, ({ ...spec().config, sort: "title" }) as ViewConfig);
+    const updated = ({ ...spec().config, sort: "priority" }) as ViewConfig;
+    const changed = attr(frames.html("slot-a", spec({ config: updated }), "Board"), "data-planner-frame")!;
+    expect(frames.spec(changed)!.config).toEqual(updated);
+    frames.keepConfig(changed, ({ ...updated, sort: "due" }) as ViewConfig);
+    frames.reset();
+    expect(frames.spec(attr(frames.html("slot-a", spec({ config: updated }), "Board"), "data-planner-frame")!)!.config).toEqual(updated);
+  });
+
+  it("the config request keeps the choice; an unknown frame is ignored", async () => {
+    const { frames } = setup();
+    const h = frameHandlers(frames, {} as never);
+    const id = attr(frames.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    await h.config(id, ({ ...spec().config, sort: "title" }) as ViewConfig);
+    await h.config("f99", spec().config);
+    expect((await h.spec(id)).config).toMatchObject({ sort: "title" });
   });
 
   it("an unknown id has no spec; forget and reset drop them", () => {

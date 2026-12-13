@@ -38,6 +38,8 @@ export function createFrames(deps: FramesDeps) {
   const ids = new Map<string, string>(); // key (a slot, a panel) → frame id
   const specs = new Map<string, FrameSpec>(); // frame id → spec
   const heights = new Map<string, number>();
+  // FrameSpec.keep → the config the frame's toolbar made, and the spec config it was made from (a changed saved view drops it).
+  const kept = new Map<string, { from: string; config: ViewConfig }>();
   let shownStyle = "";
   let next = 0;
 
@@ -56,7 +58,18 @@ export function createFrames(deps: FramesDeps) {
       const src = `${deps.base}?frame=${id}&t=${encodeURIComponent(deps.token)}&ch=${encodeURIComponent(deps.channel)}&v=${hash(JSON.stringify(spec))}`;
       return `<iframe class="planner-frame" data-planner-frame="${id}" src="${attr(src)}" title="${attr(`Planner view: ${title}`)}" scrolling="auto"></iframe>`;
     },
-    spec: (id: string): FrameSpec | null => specs.get(id) ?? null,
+    /** What frame `id` shows: its spec, with the toolbar choices kept for its block or panel this session. */
+    spec(id: string): FrameSpec | null {
+      const s = specs.get(id);
+      if (!s) return null;
+      const k = kept.get(s.keep);
+      return k && k.from === JSON.stringify(s.config) ? { ...s, config: k.config } : s;
+    },
+    /** Frame `id`'s toolbar changed its config: kept for its block or panel until Logseq restarts or the graph changes. */
+    keepConfig(id: string, config: ViewConfig) {
+      const s = specs.get(id);
+      if (s) kept.set(s.keep, { from: JSON.stringify(s.config), config });
+    },
     /** A frame reported its content's height. */
     resized(id: string, px: number) {
       if (!specs.has(id)) return;
@@ -73,6 +86,7 @@ export function createFrames(deps: FramesDeps) {
       restyle();
     },
     reset() {
+      kept.clear();
       ids.clear();
       specs.clear();
       heights.clear();
@@ -104,6 +118,7 @@ export function frameHandlers(frames: Frames, d: FrameHandlerDeps) {
       return s;
     },
     resized: async (id: string, px: number) => frames.resized(id, Number(px)),
+    config: async (id: string, config: ViewConfig) => frames.keepConfig(id, config),
     dq: (query: string, ...inputs: unknown[]) => d.dq(query, ...inputs),
     weekStart: () => d.weekStart(),
     views: () => d.views(),

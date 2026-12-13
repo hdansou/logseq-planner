@@ -60,7 +60,7 @@ describe("frameScope", () => {
   });
 });
 
-const spec = (over: Partial<FrameSpec>): FrameSpec => ({ config: defaultViewConfig(tag("Project"), "kanban"), name: "Board <all>", viewId: "v-1", quick: false, scope: null, panel: false, ...over });
+const spec = (over: Partial<FrameSpec>): FrameSpec => ({ config: defaultViewConfig(tag("Project"), "kanban"), name: "Board <all>", viewId: "v-1", quick: false, scope: null, panel: false, keep: "block:b", ...over });
 
 describe("frameHead", () => {
   it("a saved view: name (full on hover), tags, Open in Planner; a chip when cut", () => {

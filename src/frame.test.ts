@@ -21,15 +21,15 @@ describe("a Planner frame (N87)", () => {
   let graph: ReturnType<typeof fakeGraph>;
   let spec: FrameSpec;
   let host: ReturnType<typeof serveBridge>;
-  let calls: Record<"resized" | "openInPlanner" | "openNode", ReturnType<typeof vi.fn<(...a: unknown[]) => void>>>;
+  let calls: Record<"resized" | "openInPlanner" | "openNode" | "config", ReturnType<typeof vi.fn<(...a: unknown[]) => void>>>;
   let root: HTMLElement;
   let open: () => Port;
 
   beforeEach(async () => {
     graph = fakeGraph();
     const tags = await loadTagInfos(graph.dq);
-    spec = { config: defaultViewConfig(tags.find((t) => t.title === "Project")!, "kanban"), name: "Board", viewId: "v-1", quick: false, scope: null, panel: false };
-    calls = { resized: vi.fn<(...a: unknown[]) => void>(), openInPlanner: vi.fn<(...a: unknown[]) => void>(), openNode: vi.fn<(...a: unknown[]) => void>() };
+    spec = { config: defaultViewConfig(tags.find((t) => t.title === "Project")!, "kanban"), name: "Board", viewId: "v-1", quick: false, scope: null, panel: false, keep: "block:b-1" };
+    calls = { resized: vi.fn<(...a: unknown[]) => void>(), openInPlanner: vi.fn<(...a: unknown[]) => void>(), openNode: vi.fn<(...a: unknown[]) => void>(), config: vi.fn<(...a: unknown[]) => void>() };
     open = channel();
     host = serveBridge(open(), "tok", {
       spec: async (id: string) => (id === "f1" ? spec : Promise.reject(new Error("gone"))),
@@ -37,6 +37,7 @@ describe("a Planner frame (N87)", () => {
       weekStart: async () => 0,
       views: async () => [],
       resized: async (id: string, px: number) => calls.resized(id, px),
+      config: async (id: string, c: unknown) => calls.config(id, c),
       openInPlanner: async (w: unknown) => calls.openInPlanner(w),
       openNode: async (u: string, o: unknown) => calls.openNode(u, o),
       kanbanUpsert: (u: string, k: string, v: number) => graph.writes.upsertBlockProperty(u, k, v),
@@ -95,6 +96,16 @@ describe("a Planner frame (N87)", () => {
     await settle();
     expect(last()).toBe(300);
     vi.restoreAllMocks();
+  });
+
+  it("tells the main frame each toolbar change, so the block keeps it when the page is visited again; not the config it started with", async () => {
+    const f = await start();
+    await settle();
+    expect(calls.config).not.toHaveBeenCalled();
+    root.querySelector<HTMLElement>('[data-kb-sort="title"]')!.click();
+    await f.workspace.idle();
+    await settle();
+    expect(calls.config).toHaveBeenLastCalledWith("f1", expect.objectContaining({ sort: "title" }));
   });
 
   it("Open in Planner and opening a card go to the main frame", async () => {

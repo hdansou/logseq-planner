@@ -136,7 +136,7 @@ export function createPagePanels(deps: PanelDeps): PagePanels {
     try {
       const config = withKnownTags(saved.config, tags);
       const view = validateViewConfig(config, tags);
-      const spec = { config, name: saved.name, viewId: saved.id, quick: false, scope: { page: page.id, uuid: String(page.uuid ?? ""), title: page.title }, panel: true };
+      const spec = { config, name: saved.name, viewId: saved.id, quick: false, scope: { page: page.id, uuid: String(page.uuid ?? ""), title: page.title }, panel: true, keep: key };
       return panelHtml(saved, deps.frames.html(key, spec, saved.name), open, tagsTitle(view.tags));
     } catch (e) {
       return panelHtml(saved, `<p class="pl-block-message" data-planner-message>“${esc(saved.name)}” cannot be shown: ${esc(errorText(e))}</p>`, open, "");

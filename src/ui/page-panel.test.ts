@@ -95,6 +95,7 @@ describe("the panel on a page", () => {
     expect(summary.querySelector<HTMLElement>(`[data-on-click="${OPEN_VIEW}"]`)!.dataset.viewId).toBe("v-1");
     const spec = specOf(panel.querySelector(".pl-block-view")!)!;
     expect([spec.panel, spec.name, spec.viewId, spec.quick, spec.scope]).toEqual([true, "Client work", "v-1", false, { page: 900, uuid: "", title: "Project Atlas" }]);
+    expect(spec.keep).toBe("panel:900:v-1"); // its toolbar choices are kept by page and view
   });
 
   it("by uuid too; several views in saved order; a view for another tag is left out", async () => {

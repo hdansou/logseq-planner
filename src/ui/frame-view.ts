@@ -8,7 +8,7 @@ import type { ViewData } from "./view-area";
 
 /** What the main frame tells a frame about the view it shows (src/frames.ts registers it, the frame asks for it by id). */
 export interface FrameSpec {
-  /** The view as saved (or a quick view's tags and kind); the frame's toolbar changes it for the session only. */
+  /** The view as saved (or a quick view's tags and kind); the frame's toolbar changes it until Logseq restarts (`keep`). */
   config: ViewConfig;
   /** The saved view's name; "" for a quick view, which is named by its tags. */
   name: string;
@@ -20,6 +20,11 @@ export interface FrameSpec {
   scope: { block: string } | { page: number; uuid: string; title: string } | null;
   /** A page panel (N83): the page's own header names the view and opens it, the frame's shows only the chip. */
   panel: boolean;
+  /**
+   * What the frame's toolbar choices are kept by for the session (until Logseq restarts): `block:<uuid>` for a block,
+   * the panel's key for a panel. A frame drawn again for it (the page left and visited again) starts from them.
+   */
+  keep: string;
 }
 
 export interface ScopeCounts {

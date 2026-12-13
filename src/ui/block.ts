@@ -199,7 +199,7 @@ export function createBlocks(deps: BlockDeps): Blocks {
     try {
       const config = withKnownTags(saved.config, tags);
       validateViewConfig(config, tags);
-      const spec: FrameSpec = { config, name: saved.name, viewId: saved.id, quick: false, scope: config.context === "page" ? { block: uuid } : null, panel: false };
+      const spec: FrameSpec = { config, name: saved.name, viewId: saved.id, quick: false, scope: config.context === "page" ? { block: uuid } : null, panel: false, keep: `block:${uuid}` };
       return frameBlock(config.kind, deps.frames.html(slot, spec, saved.name));
     } catch (e) {
       return failedViewBlock(saved.name, errorText(e));
@@ -223,7 +223,7 @@ export function createBlocks(deps: BlockDeps): Blocks {
     }
     try {
       const config: ViewConfig = { ...defaultViewConfig(named, quick.kind), context: "page" };
-      const spec: FrameSpec = { config, name: "", viewId: null, quick: true, scope: { block: uuid }, panel: false };
+      const spec: FrameSpec = { config, name: "", viewId: null, quick: true, scope: { block: uuid }, panel: false, keep: `block:${uuid}` };
       return frameBlock(config.kind, deps.frames.html(slot, spec, tagsTitle(named)));
     } catch (e) {
       return failedViewBlock(tagsTitle(named), errorText(e));

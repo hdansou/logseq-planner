@@ -95,6 +95,7 @@ export async function startFrame(env: FrameEnv): Promise<{ workspace: Workspace;
       scope: (data) => cut.scope(data),
       openInPlanner: (config) => void call("openInPlanner", { viewId: spec.viewId, config }).catch(() => {}),
       drawn: report,
+      changed: (config) => void call("config", params.id, config).catch(() => {}),
     },
   });
 

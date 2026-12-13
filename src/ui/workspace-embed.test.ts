@@ -87,11 +87,11 @@ describe("the workspace in a Planner frame (N87)", () => {
     expect(heads()).toEqual(all.slice(0, 3));
   });
 
-  it("its menus say a choice lasts until the page is left, not that it is saved with the view", async () => {
+  it("its menus say a choice is kept in the block until Logseq restarts, not that it is saved with the view", async () => {
     await click("[data-control=kb-show]");
     const hint = $("[data-popover=kb-show] .pl-hint")!.textContent!;
     expect(hint).not.toContain("Saved with the view");
-    expect(hint).toContain("Until you leave this page");
+    expect(hint).toContain("Kept in this block until Logseq restarts");
   });
 
   it("Open in Planner hands the config shown now to the frame", async () => {

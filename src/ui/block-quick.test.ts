@@ -63,7 +63,7 @@ describe("a quick view in a page", () => {
     expect(el.querySelector<HTMLElement>(".planner-block")!.dataset.viewKind).toBe("kanban");
     expect(el.querySelector("[data-planner-frame]")!.getAttribute("title")).toBe("Planner view: #Project");
     const spec = specOf(el)!;
-    expect([spec.quick, spec.name, spec.viewId, spec.panel, spec.scope]).toEqual([true, "", null, false, { block: BLOCK }]);
+    expect([spec.quick, spec.name, spec.viewId, spec.panel, spec.scope, spec.keep]).toEqual([true, "", null, false, { block: BLOCK }, `block:${BLOCK}`]);
     expect([spec.config.kind, spec.config.context]).toEqual(["kanban", "page"]);
   });
 
