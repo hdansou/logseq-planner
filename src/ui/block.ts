@@ -161,6 +161,47 @@ export function rewriteMacro(content: string, args: readonly string[], name: str
   return done ? next : null;
 }
 
+/** Every block with a Planner macro in its text: uuid (as a string) and text. Run only on a rename. */
+export const MACROS_QUERY = `[:find ?s ?t
+          :where [?b :block/title ?t] [(clojure.string/includes? ?t "{{renderer :planner")] [?b :block/uuid ?u] [(str ?u) ?s]]`;
+
+/**
+ * `content` with every Planner macro that finds the saved view `id` among `views` (as a page block does: `findView`)
+ * naming `name` instead; null when none does.
+ */
+export function renameMacros(content: string, views: readonly ListedView[], id: string, name: string): string | null {
+  let done = false;
+  const next = content.replace(/\{\{renderer\s+([^}]*)\}\}/g, (whole, inner: string) => {
+    const asked = macroViewName(inner.split(",").map((a) => a.trim()));
+    if (!asked || findView(views, asked)?.id !== id) return whole;
+    done = true;
+    return `{{renderer ${MACRO}, ${name}}}`;
+  });
+  return done ? next : null;
+}
+
+/**
+ * Renames the saved view `id` in every page block that names it (`views` = the list before the rename): each changed
+ * block written, then read back. `failed` = the uuids whose text did not change or whose write threw.
+ */
+export async function renameViewInPages(deps: { dq: Dq; macro: BlockDeps["macro"] }, views: readonly ListedView[], id: string, name: string) {
+  const rows = (await deps.dq(MACROS_QUERY)) as [string, string][];
+  let renamed = 0;
+  const failed: string[] = [];
+  for (const [uuid, text] of rows) {
+    const next = renameMacros(text, views, id, name);
+    if (next === null) continue;
+    try {
+      await deps.macro.write(uuid, next);
+      if ((await deps.macro.read(uuid)) !== next) throw new Error("read back differs");
+      renamed++;
+    } catch {
+      failed.push(uuid);
+    }
+  }
+  return { renamed, failed };
+}
+
 /** A saved view that cannot be shown: its config does not parse, a tag or property is gone, or loading failed. */
 export const failedViewBlock = (name: string, reason: string): string =>
   messageBlock(`<b>${quoted(name)}</b> cannot be shown: ${esc(reason)}`);

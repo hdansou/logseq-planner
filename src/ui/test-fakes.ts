@@ -293,6 +293,10 @@ export function fakeStorage(opts: { silent?: boolean; blocks?: ViewBlock[] } = {
       if (b) b.config = text;
     },
     removeBlock: async (u) => void (blocks = blocks.filter((b) => b.uuid !== u)),
+    setTitle: async (u, title) => {
+      const b = blocks.find((x) => x.uuid === u);
+      if (b) (b.name = hostTitle(title)), tags.set(u, hostTags(title));
+    },
   };
 }
 

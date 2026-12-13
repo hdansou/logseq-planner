@@ -211,6 +211,34 @@ export function createViewStore(deps: StorageDeps) {
       }
     }),
 
+    /**
+     * Renames a saved view: the block's title becomes `sanitizeViewName(name)`, read back (and untagged); the config stays.
+     * Refuses a name another view has, any case (a page block finds its view by name). The workspace renames the page
+     * blocks that name it afterwards.
+     */
+    rename: (id: string, name: string): Promise<SavedView> => serial(async () => {
+      const title = sanitizeViewName(name);
+      if (!title) throw new Error("A saved view needs a name");
+      const views = await load();
+      const i = find(views, id);
+      const same = views.find((v) => v.id !== id && v.name.toLowerCase() === title.toLowerCase());
+      if (same) throw new Error(`A saved view named “${same.name}” already exists. Pick another name.`);
+      const before = views[i];
+      if (!("config" in before)) throw new Error(`“${before.name}” cannot be opened, so it cannot be renamed. Delete it instead.`);
+      const next: SavedView = { id, name: title, config: before.config };
+      views[i] = next; // cache first
+      try {
+        await livePage(false);
+        await deps.setTitle(id, title);
+        const stored = await deps.readBlock(id);
+        if (stored?.name !== title || (await deps.blockTags(id)) > 0) throw mismatch("name", id);
+        return { ...next };
+      } catch (e) {
+        views[i] = before;
+        throw e;
+      }
+    }),
+
     remove: (id: string): Promise<void> => serial(async () => {
       const views = await load();
       const i = find(views, id);

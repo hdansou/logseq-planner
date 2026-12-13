@@ -345,9 +345,11 @@ edit has not been checked.
 
 ## Saved views
 
-**Saved views** (top bar) lists, opens and deletes saved views. **Save current view** saves
+**Saved views** (top bar) lists, opens, renames and deletes saved views. **Save current view** saves
 a new view under the name in the Name field. With a saved view open, **Update "name"** stores the
-current settings in that view, under the same name. **×** asks first: the row turns into
+current settings in that view, under the same name. **✎** renames a view: the row turns into its name, edit it and
+press **Rename** (or Enter). Every `{{renderer :planner, …}}` block in your pages that shows the view is changed to the
+new name too, so they keep showing it. **×** asks first: the row turns into
 **Delete "name"?** with **Cancel** and **Delete**. In this menu, and in **Done when** and the
 Kanban **Show** menu, Arrow Up and Down move through the entries. A saved view stores the tags, child tags, each tag's Start and End,
 done values, filters and the view settings: Timeline zoom and arrangement, Calendar layout, Agenda Group by

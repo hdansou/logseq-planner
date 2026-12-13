@@ -85,6 +85,8 @@ export interface WorkspaceDeps {
   prefs?: UiStore;
   /** A view saved after a quick view's Open in Planner (`openConfig(config, block)`): the block's macro is to name it. */
   savedFromBlock?(block: string, name: string): Promise<void>;
+  /** N91: a saved view was renamed: the page blocks naming it (found among `before`, the list before) get the new name. */
+  renameInPages?(before: readonly ListedView[], id: string, name: string): Promise<{ renamed: number; failed: string[] }>;
   /** N87: the workspace runs in a Planner frame on a page: only `head`, the view's toolbar and the view are drawn. */
   embed?: EmbedDeps;
 }
@@ -166,6 +168,9 @@ interface State {
   viewId: string | null;
   /** The saved view whose row asks "Delete?" (N23); session state, dropped when a menu is opened or closed. */
   viewDeleting: string | null;
+  /** N91: the saved view whose row is its name field (Rename), and the text last asked for (kept when it fails). */
+  viewRenaming?: string | null;
+  renameDraft?: string | null;
   /** The page block a quick view was opened from (Open in Planner): the next Save puts the saved view in it. */
   fromBlock?: string | null;
   popover: Popover | null;
@@ -365,13 +370,20 @@ function renderTopBar(s: State, count: { shown: number; all: number } | null): s
   const viewsPopover = () => {
     const rows = s.views.length
       ? `<ul class="pl-view-list" aria-label="Saved views">${s.views
-          .map((v) => v.id === s.viewDeleting
+          .map((v) => v.id === s.viewRenaming
+            ? `<li class="pl-view-confirm pl-view-rename" data-view-renaming="${esc(v.id)}">`
+              + `<input class="pl-input" data-field="view-rename" value="${esc(s.renameDraft ?? v.name)}" aria-label="New name for saved view ${esc(v.name)}" autocomplete="off">`
+              + `<button type="button" class="pl-btn" data-view-rename-cancel="${esc(v.id)}">Cancel</button>`
+              + `<button type="button" class="pl-btn pl-btn-primary" data-view-rename-confirm="${esc(v.id)}">Rename</button>`
+              + `<small class="pl-hint">Page blocks that show it get the new name too.</small></li>`
+            : v.id === s.viewDeleting
             ? `<li class="pl-view-confirm" data-view-deleting="${esc(v.id)}"><span class="pl-row">Delete "${esc(v.name)}"?</span>`
               + `<button type="button" class="pl-btn" data-view-delete-cancel="${esc(v.id)}">Cancel</button>`
               + `<button type="button" class="pl-btn pl-btn-danger" data-view-delete-confirm="${esc(v.id)}">Delete</button></li>`
             : `<li>${"invalid" in v
               ? `<span class="pl-row pl-view-invalid" data-view-invalid="${esc(v.id)}" aria-disabled="true">${esc(v.name)}<small class="pl-hint">Cannot be opened: ${esc(v.invalid)}</small></span>`
               : `<button type="button" class="pl-row" data-view-open="${esc(v.id)}"${v.id === s.viewId ? ' aria-current="true"' : ""}>${esc(v.name)}</button>`}`
+            + ("config" in v ? `<button type="button" class="pl-icon-btn" data-view-rename="${esc(v.id)}" aria-label="Rename saved view ${esc(v.name)}" title="Rename">✎</button>` : "")
             + `<button type="button" class="pl-icon-btn" data-view-delete="${esc(v.id)}" aria-label="Delete saved view ${esc(v.name)}">×</button></li>`)
           .join("")}</ul>`
       : `<p class="pl-hint">No saved views yet.</p>`;
@@ -1173,6 +1185,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
       if (p) {
         s.popover = s.popover === p ? null : p;
         s.viewDeleting = null;
+        s.viewRenaming = null;
         return void run(() => {}, () => (s.popover ? firstInPopover(s.popover) : trigger(p)));
       }
     }
@@ -1213,7 +1226,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
       if (c.kind === "kanban" && p === "kb-lane") return void run(() => setConfig({ ...c, laneProp: value || null }), () => trigger(p));
       if (c.kind === "matrix" && (p === "mx-x" || p === "mx-y")) return void run(() => setConfig(withAxis(c, matrixProps(tagOf(c), now()), p === "mx-x" ? "x" : "y", value)), () => trigger(p));
     }
-    const el = t.closest<HTMLElement>("[data-fold], [data-tag-id], [data-view-kind], [data-view-open], [data-view-delete], [data-view-delete-cancel], [data-view-delete-confirm], [data-surface], [data-action]");
+    const el = t.closest<HTMLElement>("[data-fold], [data-tag-id], [data-view-kind], [data-view-open], [data-view-delete], [data-view-delete-cancel], [data-view-delete-confirm], [data-view-rename], [data-view-rename-cancel], [data-view-rename-confirm], [data-surface], [data-action]");
     if (!el) return;
     const d = el.dataset;
     if (d.fold) {
@@ -1223,6 +1236,10 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     if (d.tagId) return void run(() => selectTag(s.tags.find((x) => x.id === Number(d.tagId))!));
     if (d.viewKind) return void run(() => switchTo(d.viewKind as ViewKind));
     if (d.viewOpen) return void run(() => openSaved(d.viewOpen!), () => trigger("views"));
+    // N91: ✎ turns the row into its name field.
+    if (d.viewRename) return void run(() => void Object.assign(s, { viewRenaming: d.viewRename!, renameDraft: null, viewDeleting: null }), () => "[data-field=view-rename]");
+    if (d.viewRenameCancel) return void run(() => void (s.viewRenaming = null), () => `[data-view-rename="${CSS.escape(d.viewRenameCancel!)}"]`);
+    if (d.viewRenameConfirm) return void rename(d.viewRenameConfirm);
     // Deleting asks first (N23): × turns the row into the question, Cancel has the focus.
     if (d.viewDelete) return void run(() => void (s.viewDeleting = d.viewDelete!), () => "[data-view-delete-cancel]");
     if (d.viewDeleteCancel) return void run(() => void (s.viewDeleting = null), () => `[data-view-delete="${d.viewDeleteCancel}"]`);
@@ -1795,6 +1812,25 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
   };
 
   /**
+   * N91: the row's name field → the store's rename, then the page blocks that named the view. A failure keeps the field
+   * (with the text asked for); page blocks left with the old name are named in the error, the view stays renamed.
+   */
+  const rename = (id: string) => {
+    const name = root.querySelector<HTMLInputElement>("[data-field=view-rename]")?.value ?? "";
+    const before = s.views.slice();
+    const old = before.find((v) => v.id === id)?.name ?? "";
+    s.renameDraft = name;
+    return run(() => viewsWrite(async () => {
+      const v = await deps.views.rename(id, name);
+      s.viewRenaming = null;
+      s.renameDraft = null;
+      const r = await deps.renameInPages?.(before, id, v.name);
+      const n = r?.failed.length ?? 0;
+      if (n) throw new Error(`Renamed to “${v.name}”, but ${n} page block${n > 1 ? "s still name" : " still names"} “${old}”: change it to {{renderer :planner, ${v.name}}}.`);
+    }), () => (s.viewRenaming ? "[data-field=view-rename]" : `[data-view-open="${CSS.escape(id)}"]`));
+  };
+
+  /**
    * A saved-views write, then the list re-read from the store whether it worked or not: a failed write can drop
    * views from the store (their page went to Recycle, T07 D5), and the list must not keep showing them.
    * The write's error is the one shown.
@@ -1850,6 +1886,10 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
       e.preventDefault();
       void save();
     }
+    if (e.key === "Enter" && t.dataset.field === "view-rename" && s.viewRenaming) {
+      e.preventDefault();
+      void rename(s.viewRenaming);
+    }
     // Arrow keys move between the options of an open listbox.
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && t.closest("[role=listbox]")) {
       e.preventDefault();
@@ -1863,7 +1903,7 @@ export function createWorkspace(root: HTMLElement, deps: WorkspaceDeps): Workspa
     const pop = e.key === "ArrowDown" || e.key === "ArrowUp" ? t.closest("[data-popover]") : null;
     if (pop) {
       const all = [...pop.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])")];
-      const items = all.filter((el) => !el.hasAttribute("data-view-delete"));
+      const items = all.filter((el) => !el.hasAttribute("data-view-delete") && !el.hasAttribute("data-view-rename"));
       if (!items.length) return;
       e.preventDefault();
       const down = e.key === "ArrowDown";

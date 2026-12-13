@@ -68,7 +68,10 @@ Calendar, Agenda or Kanban board, in a workspace that fills the window under the
 - **Saved views** stored in the graph on a plugin-owned page (one block per view, config as
   a hidden string property holding JSON). Save current view creates a view; with a saved view
   open, Update stores the current settings in it, name kept; deleting asks first, in the row
-  (Cancel / Delete), without a browser dialog (N23). Sync with the graph; reused by the in-page block
+  (Cancel / Delete), without a browser dialog (N23). **Rename** (N91, ✎ on a row): the row becomes its name field
+  (Cancel / Rename, Enter renames); the block's title is the new name, read back, refused when another view has it (any
+  case); then every page block whose macro finds that view gets the new name (each written and read back; blocks left
+  with the old name are named in the error bar). Sync with the graph; reused by the in-page block
   (N06b). A view saved before N14 (one `tag`, `start`, `end`) opens as that
   one tag; a saved view naming a tag that is gone opens with the tags that are left (none left:
   the default view and an error).

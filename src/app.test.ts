@@ -7,7 +7,7 @@ import tagsFixture from "./core/__fixtures__/tags.json";
 import propsFixture from "./core/__fixtures__/class-properties.json";
 import { TAG_PROPERTIES_QUERY, TAGS_QUERY } from "./core/schema";
 import { DEBOUNCE_MS } from "./ui/changes";
-import { MACRO_TEXT, OPEN_VIEW, PICK_VIEW, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
+import { MACRO_TEXT, MACROS_QUERY, OPEN_VIEW, PICK_VIEW, QUICK_MACRO_TEXT, SCOPE_QUERY } from "./ui/block";
 import { bridgeClient } from "./frame-bridge";
 import { PAGE_BY_NAME_QUERY, PAGE_MACROS_QUERY, PANEL_FOLD, PANEL_KEY, panelStyle } from "./ui/page-panel";
 import { blockStyle } from "./ui/block-style";
@@ -80,6 +80,7 @@ function fakeDeps() {
       appendBlock: async () => null,
       setConfig: async () => {},
       removeBlock: async () => {},
+      setTitle: async () => {},
       blockTags: async () => 0,
     } as StorageDeps,
     changes: {
@@ -1089,6 +1090,23 @@ describe("in-page block (N06b)", () => {
     await vi.waitFor(() => expect(f.deps.provideUI.mock.calls.some(([ui]) => ui.template.includes("data-planner-pick"))).toBe(true));
     modelOf(f.deps)[PICK_VIEW]({ dataset: { block: "blk-p", viewName: "Roadmap" } });
     await vi.waitFor(() => expect(f.deps.blockText.write).toHaveBeenCalledWith("blk-p", "{{renderer :planner, Roadmap}}"));
+  });
+
+  it("N91: renaming a saved view in Planner renames it in the page blocks that name it", async () => {
+    const f = withView();
+    const fixture = fixtureDq();
+    f.deps.dq.mockImplementation((async (q: string, ...i: unknown[]) => (q === MACROS_QUERY ? [["blk-r", "{{renderer :planner, Roadmap}}"]] : fixture(q, ...i))) as never);
+    f.deps.blockText.read.mockResolvedValueOnce("{{renderer :planner, Road 2027}}");
+    modelHandler(f.deps)();
+    await vi.waitFor(() => expect(root.querySelector("[data-control=saved-views]")).not.toBeNull());
+    await vi.waitFor(() => expect(root.querySelector("[data-view-kind][aria-pressed=true]")).not.toBeNull());
+    root.querySelector<HTMLElement>("[data-control=saved-views]")!.click();
+    await vi.waitFor(() => expect(root.querySelector('[data-view-rename="v1"]')).not.toBeNull());
+    root.querySelector<HTMLElement>('[data-view-rename="v1"]')!.click();
+    await vi.waitFor(() => expect(root.querySelector("[data-field=view-rename]")).not.toBeNull());
+    root.querySelector<HTMLInputElement>("[data-field=view-rename]")!.value = "Road 2027";
+    root.querySelector<HTMLElement>("[data-view-rename-confirm]")!.click();
+    await vi.waitFor(() => expect(f.deps.blockText.write).toHaveBeenCalledWith("blk-r", "{{renderer :planner, Road 2027}}"));
   });
 
   it("a view saved after a quick view's Open in Planner is written into that block", async () => {

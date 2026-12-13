@@ -6,7 +6,7 @@ import { createViewStore, type ListedView } from "../storage";
 import type { TagInfo, ViewBlock } from "../types";
 import { createFrames } from "../frames";
 import {
-  createBlocks, failedViewBlock, findView, loadPageScope, macroViewName, PAGE_OF_QUERY, SCOPE_QUERY, scopeData, MAX_BLIND_SLOTS, unknownViewBlock, type BlockDeps, PICK_VIEW, pickViewBlock, rewriteMacro, MACRO_TEXT,
+  createBlocks, failedViewBlock, findView, loadPageScope, macroViewName, PAGE_OF_QUERY, SCOPE_QUERY, scopeData, MAX_BLIND_SLOTS, unknownViewBlock, type BlockDeps, PICK_VIEW, pickViewBlock, rewriteMacro, MACRO_TEXT, renameMacros, renameViewInPages, MACROS_QUERY,
 } from "./block";
 import { fakeStorage, fixtureDq } from "./test-fakes";
 
@@ -325,5 +325,33 @@ describe("createBlocks: registry and refresh", () => {
     await deps.views.create("Later", defaultViewConfig(tag("Project")));
     await blocks.refresh();
     expect(el.querySelector("[data-planner-frame]")).not.toBeNull();
+  });
+});
+
+describe("renaming a saved view renames the page blocks that name it", () => {
+  const config = defaultViewConfig({ id: 1, uuid: "u", ident: ":user.class/A", title: "A", builtIn: false, parentIds: [], childIds: [], dateProps: [], choiceProps: [], nodeProps: [], fieldProps: [] });
+  const views: ListedView[] = [{ id: "1", name: "roadmap", config }, { id: "2", name: "Roadmap", config }, { id: "3", name: "Q1, Q2", config }];
+
+  it("rewrites every macro that finds this view (exact name, then any case), and leaves the rest", () => {
+    expect(renameMacros("See {{renderer :planner, Roadmap}} and {{renderer :planner,Roadmap }}", views, "2", "Plan 2027"))
+      .toBe("See {{renderer :planner, Plan 2027}} and {{renderer :planner, Plan 2027}}");
+    // "roadmap" is another view; "ROADMAP" finds "roadmap" (the first any-case match), not this one
+    expect(renameMacros("{{renderer :planner, roadmap}} {{renderer :planner, ROADMAP}}", views, "2", "X")).toBeNull();
+    expect(renameMacros("{{renderer :planner, Q1, Q2}} {{renderer :h1, Q1, Q2}}", views, "3", "Halves")).toBe("{{renderer :planner, Halves}} {{renderer :h1, Q1, Q2}}");
+    expect(renameMacros("{{renderer :planner, kanban, Task}}", views, "2", "X")).toBeNull();
+  });
+
+  it("asks the graph for every block with a Planner macro, writes the ones that change, reads each back", async () => {
+    const content = new Map([["b1", "{{renderer :planner, Roadmap}}"], ["b2", "{{renderer :planner, roadmap}}"], ["b3", "x {{renderer :planner, Roadmap}}"]]);
+    const dq = vi.fn(async (q: string) => (q === MACROS_QUERY ? [...content].map(([u, t]) => [u, t]) : []));
+    const macro = {
+      read: vi.fn(async (u: string) => content.get(u) ?? null),
+      write: vi.fn(async (u: string, t: string) => void (u === "b3" || content.set(u, t))), // b3's write does not take
+    };
+    const r = await renameViewInPages({ dq, macro }, views, "2", "Plan");
+    expect(r).toEqual({ renamed: 1, failed: ["b3"] });
+    expect(content.get("b1")).toBe("{{renderer :planner, Plan}}");
+    expect(content.get("b2")).toBe("{{renderer :planner, roadmap}}");
+    expect(macro.write).toHaveBeenCalledTimes(2);
   });
 });

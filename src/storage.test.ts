@@ -15,7 +15,7 @@ const timeline = defaultViewConfig(project) as Extract<ViewConfig, { kind: "time
 const calendar = defaultViewConfig(meeting, "calendar");
 
 /** In-memory graph. `silent` makes the named writes resolve without changing anything, like the real API on failure. */
-function fakeGraph(opts: { silent?: Array<"createPage" | "appendBlock" | "setConfig" | "removeBlock" | "renamePage"> } = {}) {
+function fakeGraph(opts: { silent?: Array<"createPage" | "appendBlock" | "setConfig" | "removeBlock" | "renamePage" | "setTitle"> } = {}) {
   const log: string[] = [];
   const g = { page: null as string | null, legacyPage: null as string | null, blocks: [] as ViewBlock[], tags: new Map<string, number>(), n: 0, ensured: 0, onWrite: (_: string) => {} };
   const silent = (k: string) => (opts.silent ?? []).includes(k as never);
@@ -51,6 +51,12 @@ function fakeGraph(opts: { silent?: Array<"createPage" | "appendBlock" | "setCon
       g.onWrite("setConfig");
       const b = g.blocks.find((x) => x.uuid === u);
       if (!silent("setConfig") && b) b.config = text;
+    },
+    setTitle: async (u, title) => {
+      log.push(`setTitle ${u} ${title}`);
+      g.onWrite("setTitle");
+      const b = g.blocks.find((x) => x.uuid === u);
+      if (!silent("setTitle") && b) (b.name = hostTitle(title)), g.tags.set(u, hostTags(title));
     },
     removeBlock: async (u) => {
       log.push(`removeBlock ${u}`);
@@ -488,5 +494,40 @@ describe("writes run one at a time (N04)", () => {
     expect(g.blocks.map((x) => x.name)).toEqual(["Roadmap"]);
     await expect(store.update("nope", timeline)).rejects.toThrow(/unknown saved view/i);
     await expect(store.create("Again", timeline)).resolves.toMatchObject({ name: "Again" });
+  });
+});
+
+describe("rename", () => {
+  it("writes the sanitised name as the block's title, reads it back, keeps the config; the cache follows", async () => {
+    const { deps, g } = fakeGraph();
+    const store = createViewStore(deps);
+    const v = await store.create("Roadmap", timeline);
+    await expect(store.rename(v.id, "  Road #map 2026 ")).resolves.toMatchObject({ id: v.id, name: "Road map 2026" });
+    expect(g.blocks.map((b) => b.name)).toEqual(["Road map 2026"]);
+    expect((await store.list()).map((x) => x.name)).toEqual(["Road map 2026"]);
+    store.invalidate();
+    const [again] = await store.list();
+    expect("config" in again && again.config).toEqual(timeline);
+  });
+
+  it("refuses an empty name or one another view has (any case) before touching the graph; its own name in another case is fine", async () => {
+    const { deps, log } = fakeGraph();
+    const store = createViewStore(deps);
+    const a = await store.create("Roadmap", timeline);
+    await store.create("Board", calendar);
+    const before = log.length;
+    await expect(store.rename(a.id, " ")).rejects.toThrow(/name/i);
+    await expect(store.rename(a.id, "board")).rejects.toThrow("A saved view named “Board” already exists. Pick another name.");
+    expect(log.length).toBe(before);
+    await expect(store.rename(a.id, "ROADMAP")).resolves.toMatchObject({ name: "ROADMAP" });
+    await expect(store.rename("nope", "X")).rejects.toThrow(/unknown saved view/i);
+  });
+
+  it("a title that did not take is an error and the cache keeps the old name", async () => {
+    const { deps } = fakeGraph({ silent: ["setTitle"] });
+    const store = createViewStore(deps);
+    const v = await store.create("Roadmap", timeline);
+    await expect(store.rename(v.id, "Other")).rejects.toThrow(/not stored/);
+    expect((await store.list()).map((x) => x.name)).toEqual(["Roadmap"]);
   });
 });

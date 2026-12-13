@@ -2,7 +2,7 @@ import { assertPluginId, clampDockWidth, NO_DRAG_STYLE_KEY, noDragStyle, default
 import { createViewStore } from "./storage";
 import type { ViewConfig } from "./core/view-config";
 import { createUiStore } from "./ui-state";
-import { createBlocks, MACRO_TEXT, OPEN_VIEW, PICK_VIEW, QUICK_MACRO_TEXT } from "./ui/block";
+import { createBlocks, MACRO_TEXT, OPEN_VIEW, PICK_VIEW, QUICK_MACRO_TEXT, renameViewInPages } from "./ui/block";
 import { serveBridge } from "./frame-bridge";
 import { createFrames, frameHandlers } from "./frames";
 import { blockStyle } from "./ui/block-style";
@@ -176,7 +176,8 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
   const views = createViewStore(deps.storage); // one store for the workspace and the in-page blocks
   const openNode = nodeOpener({ ...deps, hideMainUI: close }, () => surface === "sidebar");
   const workspace = createWorkspace(root, { dq: deps.dq, views, onClose: close, openNode, weekStart: deps.weekStart, kanban: deps.kanban, dates: deps.dates, timing, setSurface: host ? setSurface : undefined, prefs: createUiStore(deps.prefs, deps.graphState),
-    savedFromBlock: (block, name) => blocks.useView(block, name) });
+    savedFromBlock: (block, name) => blocks.useView(block, name),
+    renameInPages: (before, id, name) => renameViewInPages({ dq: deps.dq, macro: deps.blockText }, before, id, name) });
   // N87: every view on a page is a Planner frame (src/frame.ts) talking to this frame over a BroadcastChannel.
   const channel = deps.frameChannel();
   const frames = createFrames({ ...channel, store: deps.keptState, provideStyle: deps.provideStyle, capPx: () => Math.round((host?.defaultView?.innerHeight || 900) * 0.7) });

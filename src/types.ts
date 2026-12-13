@@ -325,6 +325,8 @@ export interface StorageDeps {
   /** How many tags the block carries (0 for a saved-view block the host did not tag, T14 F3). */
   blockTags(uuid: string): Promise<number>;
   removeBlock(uuid: string): Promise<void>;
+  /** Sets the block's text (a saved view's name: `updateBlock`). */
+  setTitle(uuid: string, title: string): Promise<void>;
 }
 
 /**

@@ -302,6 +302,7 @@ export const storageDeps = (): StorageDeps => ({
     return b ? toViewBlock(b as never) : null;
   },
   appendBlock: async (pageUuid, name) => (await logseq.Editor.appendBlockInPage(pageUuid, name))?.uuid ?? null,
+  setTitle: async (uuid, title) => void (await logseq.Editor.updateBlock(uuid, title)),
   setConfig: async (uuid, text) => {
     await logseq.Editor.upsertBlockProperty(uuid, CONFIG_KEY, fenceJson(text));
     // N51: the value moves from the old string property, removed only once the new one reads back (a write resolves null on failure too).
