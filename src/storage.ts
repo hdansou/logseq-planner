@@ -22,6 +22,8 @@ export const LEGACY_CONFIG_KEY = "planner-view-config";
 export const CONFIG_KEY = "planner-view-json";
 /** N41: the hidden property on the same page that holds the UI state following the graph (the view on screen, title width). */
 export const STATE_KEY = "planner-ui-state";
+/** N87: the hidden property on the state page holding the toolbar choices of the views on pages, per block or panel (src/frames.ts). */
+export const KEPT_KEY = "planner-page-views";
 /** N50: the plugin's own hidden page (docs/plugin-config.md): the UI state lives here, apart from the user's saved views. */
 export const STATE_PAGE_TITLE = pageTitle("state", "Planner");
 

@@ -178,7 +178,7 @@ export function registerApp(deps: AppDeps, root: HTMLElement, timing?: Timing): 
   const workspace = createWorkspace(root, { dq: deps.dq, views, onClose: close, openNode, weekStart: deps.weekStart, kanban: deps.kanban, dates: deps.dates, timing, setSurface: host ? setSurface : undefined, prefs: createUiStore(deps.prefs, deps.graphState) });
   // N87: every view on a page is a Planner frame (src/frame.ts) talking to this frame over a BroadcastChannel.
   const channel = deps.frameChannel();
-  const frames = createFrames({ ...channel, provideStyle: deps.provideStyle, capPx: () => Math.round((host?.defaultView?.innerHeight || 900) * 0.7) });
+  const frames = createFrames({ ...channel, store: deps.keptState, provideStyle: deps.provideStyle, capPx: () => Math.round((host?.defaultView?.innerHeight || 900) * 0.7) });
   // N06b: views in pages, drawn into host slots; a slot is drawn again when what it shows changed.
   const blocks = createBlocks({ dq: deps.dq, views, provideUI: deps.provideUI, host, frames });
   // N83: the panel on pages of a tag; drawn into the page itself, redrawn on route and graph changes.

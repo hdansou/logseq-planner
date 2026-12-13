@@ -13,7 +13,7 @@ import { PAGE_BY_NAME_QUERY, PAGE_MACROS_QUERY, PANEL_FOLD, PANEL_KEY, panelStyl
 import { blockStyle } from "./ui/block-style";
 import { fakeChangeFeed, fakeClock, fakeStorage, fixtureDq, memoryChannel } from "./ui/test-fakes";
 import { buildTagInfos } from "./core/schema";
-import { defaultViewConfig, serializeViewConfig } from "./core/view-config";
+import { defaultViewConfig, serializeViewConfig, type ViewConfig } from "./core/view-config";
 import type { ViewBlock } from "./types";
 import type { HostDocument } from "./ui/host-keys";
 import { DEFAULT_PREFS, type UiPrefs } from "./ui-state";
@@ -95,6 +95,7 @@ function fakeDeps() {
     frameChannel: vi.fn(() => ({ port: openPort(), channel: "ch", token: "tok", base: "about:blank" })),
     prefs: { graph: vi.fn(async () => "logseq_db_test"), read: vi.fn((): unknown => undefined), write: vi.fn((graph: string, prefs: UiPrefs) => void [graph, prefs]) },
     graphState: { read: vi.fn(async (): Promise<string | null> => null), write: vi.fn(async (_text: string) => {}) },
+    keptState: { read: vi.fn(async (): Promise<string | null> => null), write: vi.fn(async (_text: string) => {}) },
   } satisfies AppDeps;
   const flush = () => deferred.splice(0).forEach((fn) => fn());
   return { deps, flush, clock, feed, visibility, unload, offs, slotted, graphChanged, routes, frame };
@@ -1008,6 +1009,24 @@ describe("in-page block (N06b)", () => {
       expect(f.panelCalls().length).toBe(n);
       f.graphChanged.forEach((cb) => cb());
       expect(f.lastPanel()?.template).toBe("");
+    });
+
+    it("a toolbar choice in the panel's frame is kept in the graph, read again after a graph change", async () => {
+      const f = withPanelView();
+      const frame = f.frame();
+      f.routes.forEach((cb) => cb("/page/atlas"));
+      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("<iframe"));
+      const id = /data-planner-frame="([^"]+)"/.exec(f.lastPanel()!.template)![1];
+      const spec = (await frame.call("spec", id)) as { config: ViewConfig; keep: string };
+      await frame.call("config", id, { ...spec.config, kind: "agenda" });
+      await vi.waitFor(() => expect(f.deps.keptState.write).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(f.deps.keptState.write.mock.calls[0][0]).kept).toHaveProperty([spec.keep]);
+      expect(f.deps.keptState.read).toHaveBeenCalledTimes(1);
+      f.graphChanged.forEach((cb) => cb());
+      f.routes.forEach((cb) => cb("/page/atlas"));
+      await vi.waitFor(() => expect(f.lastPanel()?.template).toContain("<iframe"));
+      await frame.call("spec", /data-planner-frame="([^"]+)"/.exec(f.lastPanel()!.template)![1]);
+      expect(f.deps.keptState.read).toHaveBeenCalledTimes(2);
     });
   });
 

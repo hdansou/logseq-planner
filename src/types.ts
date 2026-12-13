@@ -7,6 +7,8 @@ export interface AppDeps {
   prefs: import("./ui-state").UiStateDeps;
   /** The part of the UI state that follows the graph (N41): the view on screen and the title column width. */
   graphState: import("./ui-state").GraphStateDeps;
+  /** N87: the toolbar choices of the views on pages, kept in the graph (src/frames.ts). */
+  keptState: import("./frames").KeptStore;
   registerUIItem(type: "toolbar", item: { key: string; template: string }): void;
   registerCommandPalette(
     command: { key: string; label: string; keybinding?: { binding: string; mode: "global" | "non-editing" | "editing" } },

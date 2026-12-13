@@ -1,16 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 import { defaultViewConfig, type ViewConfig } from "./core/view-config";
-import { createFrames, FRAME_MIN_PX, FRAME_STYLE_KEY, frameHandlers, type FramesDeps } from "./frames";
+import { createFrames, FRAME_MIN_PX, MAX_KEPT, FRAME_STYLE_KEY, frameHandlers, type FramesDeps } from "./frames";
 import type { FrameSpec } from "./ui/frame-view";
 import type { TagInfo } from "./types";
 
 const tag = { id: 1, ident: "user.class/Project", title: "Project", parents: [], builtIn: false, dateProps: [], choiceProps: [], nodeProps: [], fieldProps: [] } as unknown as TagInfo;
 const spec = (over: Partial<FrameSpec> = {}): FrameSpec => ({ config: defaultViewConfig(tag, "kanban"), name: "Board", viewId: "v-1", quick: false, scope: null, panel: false, keep: "block:b-1", ...over });
 
-function setup(cap = 500) {
+function setup(cap = 500, store?: FramesDeps["store"]) {
   const provideStyle = vi.fn();
-  const deps: FramesDeps = { base: "lsp://x/dist/index.html", token: "tok", channel: "ch", provideStyle, capPx: () => cap };
+  const deps: FramesDeps = { base: "lsp://x/dist/index.html", token: "tok", channel: "ch", provideStyle, capPx: () => cap, store };
   return { frames: createFrames(deps), provideStyle };
+}
+
+/** The graph's hidden state property, as `createStateStore` keeps it. */
+function memoryStore(text: string | null = null) {
+  const store = { text, writes: 0, read: vi.fn(async () => store.text), write: vi.fn(async (t: string) => void ((store.text = t), store.writes++)) };
+  return store;
 }
 const attr = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(html)?.[1];
 
@@ -71,6 +77,70 @@ describe("createFrames", () => {
     await h.config(id, ({ ...spec().config, sort: "title" }) as ViewConfig);
     await h.config("f99", spec().config);
     expect((await h.spec(id)).config).toMatchObject({ sort: "title" });
+  });
+
+  it("kept choices are stored in the graph: after Logseq restarts, the same block starts from them", async () => {
+    const store = memoryStore();
+    const first = setup(500, store).frames;
+    const id = attr(first.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    await frameHandlers(first, {} as never).spec(id);
+    first.keepConfig(id, ({ ...spec().config, sort: "title" }) as ViewConfig);
+    await first.idle();
+    expect(store.writes).toBe(1);
+    const again = setup(500, store).frames; // a restart: nothing in memory
+    const h = frameHandlers(again, {} as never);
+    const id2 = attr(again.html("slot-q", spec(), "Board"), "data-planner-frame")!;
+    expect((await h.spec(id2)).config).toMatchObject({ sort: "title" });
+    // another block of the same view is not touched; the saved view changed (Update) drops it
+    expect((await h.spec(attr(again.html("slot-r", spec({ keep: "block:b-2" }), "Board"), "data-planner-frame")!)).config).toEqual(spec().config);
+    const updated = ({ ...spec().config, sort: "priority" }) as ViewConfig;
+    expect((await h.spec(attr(again.html("slot-q", spec({ config: updated }), "Board"), "data-planner-frame")!)).config).toEqual(updated);
+  });
+
+  it("the graph is written only when the kept choices change; a choice back to the saved view removes its entry", async () => {
+    const store = memoryStore();
+    const { frames } = setup(500, store);
+    const id = attr(frames.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    await frames.loaded();
+    frames.keepConfig(id, ({ ...spec().config, sort: "title" }) as ViewConfig);
+    frames.keepConfig(id, ({ ...spec().config, sort: "title" }) as ViewConfig);
+    await frames.idle();
+    expect(store.writes).toBe(1);
+    frames.keepConfig(id, spec().config);
+    await frames.idle();
+    expect(store.writes).toBe(2);
+    expect(JSON.parse(store.text!).kept).toEqual({});
+  });
+
+  it("a graph change reads the new graph's choices; unreadable text, a bad entry or a failed read keep the saved view", async () => {
+    const store = memoryStore("not json");
+    const { frames } = setup(500, store);
+    const h = frameHandlers(frames, {} as never);
+    const id = attr(frames.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    expect((await h.spec(id)).config).toEqual(spec().config);
+    frames.reset();
+    store.text = JSON.stringify({ v: 1, kept: { "block:b-1": { from: "x", config: "{bad" }, "block:b-2": 7 } });
+    const id2 = attr(frames.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    expect((await h.spec(id2)).config).toEqual(spec().config);
+    frames.reset();
+    store.read.mockRejectedValueOnce(new Error("no page"));
+    const id3 = attr(frames.html("slot-a", spec(), "Board"), "data-planner-frame")!;
+    expect((await h.spec(id3)).config).toEqual(spec().config);
+    expect(store.read).toHaveBeenCalledTimes(3);
+  });
+
+  it(`keeps at most ${MAX_KEPT} blocks' choices in the graph, the least recently changed dropped first`, async () => {
+    const store = memoryStore();
+    const { frames } = setup(500, store);
+    await frames.loaded();
+    for (let i = 0; i <= MAX_KEPT; i++) {
+      const id = attr(frames.html(`slot-${i}`, spec({ keep: `block:${i}` }), "Board"), "data-planner-frame")!;
+      frames.keepConfig(id, ({ ...spec().config, sort: "title" }) as ViewConfig);
+    }
+    await frames.idle();
+    const kept = Object.keys(JSON.parse(store.text!).kept);
+    expect(kept.length).toBe(MAX_KEPT);
+    expect(kept).not.toContain("block:0");
   });
 
   it("an unknown id has no spec; forget and reset drop them", () => {

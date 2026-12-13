@@ -72,8 +72,8 @@ tags and an **Open in Planner** button (opens Planner on that view, in the works
 view as Planner draws it, anchored on today, with its toolbar. Click an item to open its node (Shift+click: in the right
 sidebar). Drag cards, use their ⋯ menu, move Agenda and Calendar items, and turn on **Edit dates** on a Timeline, as in
 Planner: every change is written to the graph and read back. Toolbar changes (zoom, columns, Show, swimlanes, sort) stay
-with that block, or that page's panel, when you leave the page and come back, until Logseq restarts; they never change the
-saved view. To save them, **Open in Planner** and use **Update** (which also replaces the choices kept in the page's
+with that block, or that page's panel, when you leave the page and come back, and after Logseq restarts (Planner keeps
+them in the graph, on its hidden state page); they never change the saved view. To save them, **Open in Planner** and use **Update** (which also replaces the choices kept in the page's
 blocks of that view).
 
 **In context or independent.** In Planner's settings bar, **In a page** decides what the view shows in a page.

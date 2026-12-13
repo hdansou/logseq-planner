@@ -3,7 +3,7 @@
 // embedded mode. The registry here keeps what each frame shows (`FrameSpec`, asked for by id), sizes the frames (one host
 // style, from the heights they report) and lists the requests a frame may make (`frameHandlers`: graph reads and writes,
 // opening a node, the theme), each one SDK call made here.
-import type { ViewConfig } from "./core/view-config";
+import { parseViewConfig, serializeViewConfig, type ViewConfig } from "./core/view-config";
 import type { ListedView } from "./storage";
 import type { DateWriteDeps, KanbanWriteDeps } from "./types";
 import type { FrameSpec } from "./ui/frame-view";
@@ -12,6 +12,15 @@ import type { FrameSpec } from "./ui/frame-view";
 export const FRAME_STYLE_KEY = "planner-frames";
 /** The lowest a frame gets (its header and a line), and its height before it reports one. */
 export const FRAME_MIN_PX = 120;
+/** The most blocks and panels whose toolbar choices the graph keeps; the least recently changed go first. */
+export const MAX_KEPT = 200;
+
+/** Where the kept toolbar choices live: a hidden property on the plugin's state page (`createStateStore`, src/sdk.ts). */
+export interface KeptStore {
+  read(): Promise<string | null>;
+  /** Stores the text and reads it back; rejects when it differs. */
+  write(text: string): Promise<void>;
+}
 
 export interface FramesDeps {
   /** The plugin page's URL without its query (`location` of the main frame). */
@@ -23,7 +32,36 @@ export interface FramesDeps {
   provideStyle(style: { key: string; style: string }): void;
   /** The tallest a frame grows (70% of the host window); past it, the frame scrolls. */
   capPx(): number;
+  /** Keeps the toolbar choices across restarts; without it they last until Logseq restarts. */
+  store?: KeptStore;
 }
+
+type Kept = Map<string, { from: string; config: ViewConfig }>;
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Stored text → the kept choices; unreadable text or entries are left out. Never throws. */
+function parseKept(text: string | null): Kept {
+  const kept: Kept = new Map();
+  let raw: unknown;
+  try {
+    raw = text === null ? null : JSON.parse(text);
+  } catch {
+    return kept;
+  }
+  if (!isObject(raw) || raw.v !== 1 || !isObject(raw.kept)) return kept;
+  for (const [key, e] of Object.entries(raw.kept)) {
+    if (!isObject(e) || typeof e.from !== "string" || typeof e.config !== "string") continue;
+    try {
+      kept.set(key, { from: e.from, config: parseViewConfig(e.config) });
+    } catch {
+      // a config this version cannot read: the saved view
+    }
+  }
+  return kept;
+}
+
+const keptText = (kept: Kept): string =>
+  JSON.stringify({ v: 1, kept: Object.fromEntries([...kept].map(([k, e]) => [k, { from: e.from, config: serializeViewConfig(e.config) }])) });
 
 /** A short stable hash (FNV-1a) of what a frame shows: its src changes when the spec does, so the host reloads it. */
 function hash(text: string): string {
@@ -39,7 +77,51 @@ export function createFrames(deps: FramesDeps) {
   const specs = new Map<string, FrameSpec>(); // frame id → spec
   const heights = new Map<string, number>();
   // FrameSpec.keep → the config the frame's toolbar made, and the spec config it was made from (a changed saved view drops it).
-  const kept = new Map<string, { from: string; config: ViewConfig }>();
+  // `from` is a hash of the spec's config, so a changed saved view drops it, here and in the graph.
+  let kept: Kept = new Map();
+  let loading: Promise<void> | null = null;
+  let generation = 0; // a graph change: writes queued for the old graph are dropped
+  let storedText = keptText(kept);
+  let waiting: string | null = null;
+  let flushing: Promise<void> = Promise.resolve();
+  const store = deps.store;
+  const fromOf = (config: ViewConfig) => hash(JSON.stringify(config));
+
+  const loaded = (): Promise<void> => {
+    if (!store) return Promise.resolve();
+    const gen = generation;
+    return (loading ??= store.read().then(
+      (text) => {
+        if (gen !== generation) return;
+        const stored = parseKept(text);
+        for (const [k, e] of kept) stored.delete(k), stored.set(k, e); // a choice made meanwhile wins
+        kept = stored;
+        storedText = text ?? keptText(new Map());
+      },
+      () => {},
+    ));
+  };
+
+  const save = () => {
+    if (!store) return;
+    const text = keptText(kept);
+    if (text === storedText) return;
+    storedText = text;
+    waiting = text;
+    const gen = generation;
+    flushing = flushing.then(async () => {
+      await loaded();
+      if (gen !== generation || waiting === null) return;
+      const next = waiting;
+      waiting = null;
+      try {
+        await store.write(next);
+      } catch {
+        // best effort: this session still has them
+      }
+    });
+  };
+
   let shownStyle = "";
   let next = 0;
 
@@ -63,12 +145,20 @@ export function createFrames(deps: FramesDeps) {
       const s = specs.get(id);
       if (!s) return null;
       const k = kept.get(s.keep);
-      return k && k.from === JSON.stringify(s.config) ? { ...s, config: k.config } : s;
+      return k && k.from === fromOf(s.config) ? { ...s, config: k.config } : s;
     },
-    /** Frame `id`'s toolbar changed its config: kept for its block or panel until Logseq restarts or the graph changes. */
+    /** Resolves once the graph's kept choices are read (at once without a store); never rejects. Ask before `spec`. */
+    loaded,
+    /** Resolves when the writes asked so far are done (tests). */
+    idle: () => flushing,
+    /** Frame `id`'s toolbar changed its config: kept for its block or panel, in the graph when there is a store. */
     keepConfig(id: string, config: ViewConfig) {
       const s = specs.get(id);
-      if (s) kept.set(s.keep, { from: JSON.stringify(s.config), config });
+      if (!s) return;
+      kept.delete(s.keep); // the most recently changed last
+      if (JSON.stringify(config) !== JSON.stringify(s.config)) kept.set(s.keep, { from: fromOf(s.config), config });
+      while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
+      save();
     },
     /** A frame reported its content's height. */
     resized(id: string, px: number) {
@@ -86,7 +176,11 @@ export function createFrames(deps: FramesDeps) {
       restyle();
     },
     reset() {
-      kept.clear();
+      generation++;
+      kept = new Map();
+      loading = null;
+      waiting = null;
+      storedText = keptText(kept);
       ids.clear();
       specs.clear();
       heights.clear();
@@ -113,6 +207,7 @@ export interface FrameHandlerDeps {
 export function frameHandlers(frames: Frames, d: FrameHandlerDeps) {
   return {
     spec: async (id: string) => {
+      await frames.loaded();
       const s = frames.spec(id);
       if (!s) throw new Error("This Planner frame is no longer on the page. Reload the page.");
       return s;
